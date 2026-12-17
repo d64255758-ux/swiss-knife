@@ -1,0 +1,37 @@
+THIRD-PARTY LICENSES & NOTICES
+
+Swiss Knife incorporates software, research, and exploit primitives from the following upstream projects and authors:
+
+1. hotd0g
+   - Upstream project: https://github.com/lostfnm/hotd0g
+   - Author: Simon Münch (lostfnm)
+   - License: GPL-3.0-or-later
+
+2. SparseRestore & Nugget-Mobile
+   - Upstream projects: https://github.com/JJTech0130/SparseRestore, https://github.com/khanhduytran0/SparseBox, https://github.com/leminlimez/Nugget-Mobile
+   - Authors: James Gill (JJTech0130), Duy Tran Khanh (khanhduytran0), leminlimez
+   - License: MIT / AGPL-3.0
+
+3. PosterRestore (Pocket-Poster)
+   - Upstream project: https://github.com/leminlimez/Pocket-Poster
+   - Author: leminlimez
+   - License: GPL-3.0
+
+4. libkfd & XPF / ChOma
+   - Author: opa334 and contributors
+   - License: MIT / BSD-2-Clause
+
+5. libgrabkernel2
+   - Author: AlfieCG
+   - License: MIT
+
+6. idevice & AirliftFFI
+   - Upstream project: https://github.com/jkcoxson/idevice
+   - Author: Jackson Coxson
+   - License: MIT
+
+7. ZIPFoundation
+   - Author: Christian Weichsel (weichsel)
+   - License: MIT
+
+All original copyright headers and license terms remain applicable to their respective modules.

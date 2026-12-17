@@ -1,0 +1,97 @@
+# Swiss Knife
+
+<div align="center">
+  <br>
+  <h1>Swiss Knife</h1>
+  <p>The ultimate multi-exploit iOS customization and tweaking toolbox.</p>
+  <p><b>Supported iOS Versions: iOS 15.0 – 27.3</b></p>
+  <p>Fully localized across 84 languages and locales with seamless runtime support.</p>
+</div>
+
+<p align="center">
+  <a href="https://github.com/werpon2k16/swiss-knife/stargazers">
+    <img src="https://img.shields.io/github/stars/werpon2k16/swiss-knife?style=social" alt="GitHub stars">
+  </a>
+  <a href="https://github.com/werpon2k16/swiss-knife/issues">
+    <img src="https://img.shields.io/github/issues/werpon2k16/swiss-knife" alt="GitHub issues">
+  </a>
+  <a href="https://github.com/werpon2k16/swiss-knife/releases">
+    <img src="https://img.shields.io/github/v/release/werpon2k16/swiss-knife" alt="Release">
+  </a>
+</p>
+
+<p align="center">
+  <a href="#overview">overview</a> •
+  <a href="#supported-engines--ios-versions">exploits</a> •
+  <a href="#detailed-architecture--how-it-works">architecture</a> •
+  <a href="#comprehensive-credits">credits</a> •
+  <a href="#license">license</a>
+</p>
+
+---
+
+## Overview
+Swiss Knife is a feature-rich, modular iOS customization toolbox designed to empower users with advanced system tweaking capabilities without requiring a full persistent jailbreak. By integrating a wide array of historical and modern kernel exploits, sandbox escapes, and container/backup injection primitives, Swiss Knife provides a unified interface for system font overwrites, icon theme customization, passcode button styling, wallpaper package deployment (`.tendies`), and full-disk diagnostics.
+
+---
+
+## Supported Engines & iOS Versions
+All exploit engines and features in Swiss Knife are unified under a dynamic capability resolver supporting **iOS 15.0 – 27.3**:
+
+- **MacDirtyCow** (iOS 15.0 – 16.1.2) — File overwrite via kernel race condition.
+- **KFD** (iOS 16.1.2 – 16.6) — Kernel memory read/write primitive.
+- **BookRestore** (iOS 17.4 – 18.7.4 / 26.0 – 26.2) — Database and book container injection.
+- **SparseRestore** (iOS 17.0 – 18.1) — Mobilebackup2 sparse backup file injection.
+- **DarkSword** (iOS 17.0 – 18.7.1 / 26.0 – 26.0.1) — Kernel vulnerability and sandbox utility.
+- **Airlift** (iOS 18.0 – 27.0.1) — Network tunneling and high-speed file transfer engine.
+- **Escape** (iOS 26.0 – 27.2) — Sandbox escape and container access primitive.
+- **WorseQuery** (iOS 26.0 – 27.3) — Inode and file descriptor container resolution.
+- **hotd0g** (iOS 15.0 – 27.3) — AppleEvent / Shortcuts daemon based file writer.
+- **PosterRestore** (iOS 16.0 – 26.1) — PosterBoard wallpaper database injector.
+
+---
+
+## Detailed Architecture & How It Works
+
+Swiss Knife is structured into several robust architectural layers:
+
+### 1. Frontend & Localization Engine (`Core/Localization/`, `App/`)
+- **SwiftUI & UIKit Integration**: Clean, fluid native UI with custom responsive card layouts, haptics, and live previews.
+- **Universal 84-Locale Runtime Localization**: Uses custom bundle swizzling and `L(...)` key resolution across all 84 `.lproj` directories, ensuring zero raw strings or `(Empty string)` artifacts appear in any language. Language changes update the UI instantly without app restarts.
+
+### 2. Passcode Editor & Theme Engine (`Features/Passcode/`)
+- **Interactive Button Studio**: Fully renders individual passcode buttons (`1`-`9`, `0`, delete, cancel) with custom zoom, rotation, stretching (`stretchX`/`stretchY`), and offset controls (`verticalBlockSpacing`, `horizontalBlockSpacing`).
+- **Custom Resolution & Preview Badge**: Supports live saved/persistent custom resolutions (with manual width/height inputs and offset steppers) and displays a localized badge (`"Custom"` / `«Кастом»`).
+- **TelephonyUI Integration**: Automatically scans and extracts button assets from system TelephonyUI directories (`/System/Library/PrivateFrameworks/TelephonyUI.framework`), assembling custom `.passthm` archives or deploying directly.
+
+### 3. Wallpaper & Media Engine (`Features/Wallpapers/`)
+- **`.tendies` Package Installer**: Unpacks and deploys layered wallpaper packages, handling PosterBoard app hashes, collection resets, and depth layers.
+- **Multi-Engine Fallback**: Automatically cascades through WorseQuery, Escape, and Jailbreak/Root engines to guarantee successful wallpaper application across supported iOS versions.
+
+### 4. Exploit & Bridge Subsystems (`Exploits/`)
+- **Low-Level C, ObjC & Rust FFI**: Interfaces directly with system daemons and sandbox boundaries using pre-compiled binaries and bridge wrappers (`AirliftFFI`, `libkfd`, `hotd0g`, `WorseQuery`, `Escape`, `SparseRestore`, `BookRestore`).
+
+---
+
+## Comprehensive Credits & Acknowledgments
+
+Swiss Knife incorporates research, exploit primitives, open-source libraries, and code from the following developers and projects:
+
+- **rooootdev & LARA team** — `lara` (https://github.com/rooootdev/lara), the upstream base from which Swiss Knife was derived and extended.
+- **Félix Poulin-Bélanger** — Original `libkfd` kernel read/write primitive (Copyright © 2023).
+- **Taj C (forcequit)** — `WorseQuery` / `pathleak` exploit modules (Copyright © 2026).
+- **opa334** — Kernel exploit PoCs (`kfd`), `ChOma`, and `XPF` patching frameworks.
+- **Simon Münch (lostfnm)** — `hotd0g` exploit implementation and low-level shim (`Hotd0gShim.h`/`.m`).
+- **leminlimez & Nugget contributors** — Nugget-Mobile backup layout, exploit-only backup parsing (`BackupKeyBag`, `MBDB`), and `Pocket-Poster` (`PosterRestore`) implementation.
+- **James Gill (JJTech0130)** & **Duy Tran Khanh (khanhduytran0)** — `SparseRestore` and `SparseBox` mobilebackup2 restore mechanisms and path traversal distinctions.
+- **Jackson Coxson** — `idevice` mobilebackup2 FFI signatures, pairing file protocols, and provider layout (`ffi/src/{mobilebackup2.rs,provider.rs,pairing_file.rs,errors.rs}`).
+- **AlfieCG** — `libgrabkernel2` kernelcache extraction utilities.
+- **Christian Weichsel (weichsel)** — `ZIPFoundation` Swift ZIP compression and archive management.
+- **Airlift Contributors** — Rust FFI integration and AirLift network transport engine (`AirliftFFI`).
+- **RootHide Contributors** — RootHideManagerApp architecture and process management utilities.
+- **The iOS Jailbreaking & Customization Community** — Countless testers, translators, and security researchers who contributed bug reports, localizations, and validation.
+
+---
+
+## License
+Swiss Knife is open-source software. Individual exploit modules and third-party libraries retain their respective licenses (MIT, GPLv3, AGPL-3.0). See individual source directories and `THIRD_PARTY_NOTICES.txt` for details.
