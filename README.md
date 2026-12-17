@@ -89,6 +89,7 @@ Swiss Knife incorporates research, exploit primitives, open-source libraries, an
 - **Christian Weichsel (weichsel)** — `ZIPFoundation` Swift ZIP compression and archive management.
 - **Airlift Contributors** — Rust FFI integration and AirLift network transport engine (`AirliftFFI`).
 - **RootHide Contributors** — RootHideManagerApp architecture and process management utilities.
+- **mapix3** ([github.com/mapix3](https://github.com/mapix3)) — Huge thanks for the help implementing the depth effect for wallpapers on iOS 27.
 - **The iOS Jailbreaking & Customization Community** — Countless testers, translators, and security researchers who contributed bug reports, localizations, and validation.
 
 ---
