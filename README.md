@@ -1,6 +1,5 @@
-# Swiss Knife
-
 <div align="center">
+  <img src="knifekwhite.png" alt="Swiss Knife icon" width="180">
   <br>
   <h1>Swiss Knife</h1>
   <p>The ultimate multi-exploit iOS customization and tweaking toolbox.</p>
