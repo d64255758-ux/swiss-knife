@@ -24,7 +24,7 @@
   <a href="#overview">overview</a> •
   <a href="#supported-engines--ios-versions">exploits</a> •
   <a href="#detailed-architecture--how-it-works">architecture</a> •
-  <a href="#comprehensive-credits">credits</a> •
+  <a href="#authors--credits">credits</a> •
   <a href="#license">license</a>
 </p>
 
@@ -73,24 +73,40 @@ Swiss Knife is structured into several robust architectural layers:
 
 ---
 
-## Comprehensive Credits & Acknowledgments
+## Authors & Credits
 
-Swiss Knife incorporates research, exploit primitives, open-source libraries, and code from the following developers and projects:
+### Project Author & Maintainer
+- [werpon2k16](https://github.com/werpon2k16) (Werpon) — creator and maintainer of Swiss Knife; Telegram channel [@iosfreedom](https://t.me/iosfreedom).
 
-- **rooootdev & LARA team** — `lara` (https://github.com/rooootdev/lara), the upstream base from which Swiss Knife was derived and extended.
-- **Félix Poulin-Bélanger** — Original `libkfd` kernel read/write primitive (Copyright © 2023).
-- **Taj C (forcequit)** — `WorseQuery` / `pathleak` exploit modules (Copyright © 2026).
-- **opa334** — Kernel exploit PoCs (`kfd`), `ChOma`, and `XPF` patching frameworks.
-- **Simon Münch (lostfnm)** — `hotd0g` exploit implementation and low-level shim (`Hotd0gShim.h`/`.m`).
-- **leminlimez & Nugget contributors** — Nugget-Mobile backup layout, exploit-only backup parsing (`BackupKeyBag`, `MBDB`), and `Pocket-Poster` (`PosterRestore`) implementation.
-- **James Gill (JJTech0130)** & **Duy Tran Khanh (khanhduytran0)** — `SparseRestore` and `SparseBox` mobilebackup2 restore mechanisms and path traversal distinctions.
-- **Jackson Coxson** — `idevice` mobilebackup2 FFI signatures, pairing file protocols, and provider layout (`ffi/src/{mobilebackup2.rs,provider.rs,pairing_file.rs,errors.rs}`).
-- **AlfieCG** — `libgrabkernel2` kernelcache extraction utilities.
-- **Christian Weichsel (weichsel)** — `ZIPFoundation` Swift ZIP compression and archive management.
-- **Airlift Contributors** — Rust FFI integration and AirLift network transport engine (`AirliftFFI`).
-- **RootHide Contributors** — RootHideManagerApp architecture and process management utilities.
-- **mapix3** ([github.com/mapix3](https://github.com/mapix3)) — Huge thanks for the help implementing the depth effect for wallpapers on iOS 27.
-- **The iOS Jailbreaking & Customization Community** — Countless testers, translators, and security researchers who contributed bug reports, localizations, and validation.
+### Base Project
+- [rooootdev](https://github.com/rooootdev) and the [LARA](https://github.com/rooootdev/lara) contributors — the upstream base from which Swiss Knife was derived and extended.
+
+### Exploits & Low-Level Research
+- [opa334](https://github.com/opa334) (Lars Fröder) — kernel exploit PoC, ChOma and XPF patching frameworks.
+- [felix-pb](https://github.com/felix-pb) (Félix Poulin-Bélanger) — original `libkfd` kernel read/write implementation (Copyright © 2023).
+- [forcequitOS](https://github.com/forcequitOS) (Taj / forcequit) — `worse_query` and `pathleak` sandbox escape for iOS 26–27 (Copyright © 2026, GPL-3.0).
+- [lostfnm](https://github.com/lostfnm) (Simon Münch) — `hotd0g` exploit and low-level shim (Copyright © 2026, GPL-3.0-or-later).
+- [leminlimez](https://github.com/leminlimez) — Pocket-Poster / PosterRestore and Nugget-Mobile backup layout (GPL-3.0 / AGPL-3.0).
+- [JJTech0130](https://github.com/JJTech0130) (James Gill) — SparseRestore original restore transport (Copyright © 2024, MIT).
+- [khanhduytran0](https://github.com/khanhduytran0) (Duy Tran) — SparseBox, SparseRestore modifications and path-traversal analysis (AGPL-3.0).
+- [jkcoxson](https://github.com/jkcoxson) (Jackson Coxson) — idevice mobilebackup2 FFI signatures, pairing-file protocol and provider layout (Copyright © 2026, MIT).
+- [alfiecg24](https://github.com/alfiecg24) (Alfie CG) — `libgrabkernel2` kernelcache extraction utilities.
+- [jailbreakdotparty](https://github.com/jailbreakdotparty) — Erosion sandbox-escape integration and the PartyUI SwiftUI component library.
+- htrowii — `funVnodeOverwrite2` primitive (`thanks_opa334dev_htrowii.h`).
+- AppInstaller iOS — help with kernel offsets (credited by LARA).
+- 0xjohnny — OTA Update Disabler implementation (credited by LARA).
+- [roothide](https://github.com/roothide) — RootHideManagerApp architecture and process management utilities.
+- Airlift contributors — Rust FFI integration and the AirLift transport engine (`AirliftFFI`).
+
+### Libraries & Open Source
+- [weichsel](https://github.com/weichsel) (Thomas Zoechling) — ZIPFoundation Swift ZIP archive library (MIT).
+- [nikstar](https://github.com/nikstar) (Nikita Starshinov) — VariableBlur (MIT).
+- [jtrivedi](https://github.com/jtrivedi) (Janum Trivedi) — VariableBlurView.
+- [apple-oss-distributions/xnu](https://github.com/apple-oss-distributions/xnu) — XNU kernel headers and reference definitions.
+
+### Special Thanks
+- [mapix3](https://github.com/mapix3) — huge thanks for helping implement the depth effect for wallpapers on iOS 27.
+- The iOS Jailbreaking & Customization Community — countless testers, translators and security researchers who contributed bug reports, localizations and validation.
 
 ---
 
