@@ -86,7 +86,7 @@ Swiss Knife is structured into several robust architectural layers:
 - [felix-pb](https://github.com/felix-pb) (Félix Poulin-Bélanger) — original `libkfd` kernel read/write implementation (Copyright © 2023).
 - [forcequitOS](https://github.com/forcequitOS) (Taj / forcequit) — `worse_query` and `pathleak` sandbox escape for iOS 26–27 (Copyright © 2026, GPL-3.0).
 - [lostfnm](https://github.com/lostfnm) (Simon Münch) — `hotd0g` exploit and low-level shim (Copyright © 2026, GPL-3.0-or-later).
-- [leminlimez](https://github.com/leminlimez) — Pocket-Poster / PosterRestore and Nugget-Mobile backup layout (GPL-3.0 / AGPL-3.0).
+- [leminlimez](https://github.com/leminlimez) — Pocket-Poster / PosterRestore, Nugget-Mobile backup layout, Cowabunga-explore-repo icon themes (GPL-3.0 / AGPL-3.0).
 - [JJTech0130](https://github.com/JJTech0130) (James Gill) — SparseRestore original restore transport (Copyright © 2024, MIT).
 - [khanhduytran0](https://github.com/khanhduytran0) (Duy Tran) — SparseBox, SparseRestore modifications and path-traversal analysis (AGPL-3.0).
 - [jkcoxson](https://github.com/jkcoxson) (Jackson Coxson) — idevice mobilebackup2 FFI signatures, pairing-file protocol and provider layout (Copyright © 2026, MIT).
@@ -94,7 +94,7 @@ Swiss Knife is structured into several robust architectural layers:
 - [jailbreakdotparty](https://github.com/jailbreakdotparty) — Erosion sandbox-escape integration and the PartyUI SwiftUI component library.
 - htrowii — `funVnodeOverwrite2` primitive (`thanks_opa334dev_htrowii.h`).
 - AppInstaller iOS — help with kernel offsets (credited by LARA).
-- 0xjohnny — OTA Update Disabler implementation (credited by LARA).
+- [0xJohnny](https://github.com/0xJohnny) — OTA Update Disabler implementation (credited by LARA).
 - [roothide](https://github.com/roothide) — RootHideManagerApp architecture and process management utilities.
 - Airlift contributors — Rust FFI integration and the AirLift transport engine (`AirliftFFI`).
 
@@ -103,6 +103,13 @@ Swiss Knife is structured into several robust architectural layers:
 - [nikstar](https://github.com/nikstar) (Nikita Starshinov) — VariableBlur (MIT).
 - [jtrivedi](https://github.com/jtrivedi) (Janum Trivedi) — VariableBlurView.
 - [apple-oss-distributions/xnu](https://github.com/apple-oss-distributions/xnu) — XNU kernel headers and reference definitions.
+- [blacktop](https://github.com/blacktop) — `ipsw` tool recommended for extracting the kernelcache.
+
+### Catalogues, Content & Community Sources
+- [SerStars](https://github.com/SerStars) — Nugget-Wallpapers wallpaper catalogue.
+- [CAPlayground](https://github.com/CAPlayground) — community animated wallpaper catalogue.
+- [neonmodder123](https://github.com/neonmodder123) — `theme-repo` passcode themes catalogue.
+- [leminlimez](https://github.com/leminlimez) — Cowabunga-explore-repo icon themes catalogue.
 
 ### Special Thanks
 - [mapix3](https://github.com/mapix3) — huge thanks for helping implement the depth effect for wallpapers on iOS 27.
