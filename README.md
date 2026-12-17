@@ -37,16 +37,18 @@ Swiss Knife is a feature-rich, modular iOS customization toolbox designed to emp
 ## Supported Engines & iOS Versions
 All exploit engines and features in Swiss Knife are unified under a dynamic capability resolver supporting **iOS 15.0 – 27.3**:
 
-- **MacDirtyCow** (iOS 15.0 – 16.1.2) — File overwrite via kernel race condition.
-- **KFD** (iOS 16.1.2 – 16.6) — Kernel memory read/write primitive.
-- **BookRestore** (iOS 17.4 – 18.7.4 / 26.0 – 26.2) — Database and book container injection.
-- **SparseRestore** (iOS 17.0 – 18.1) — Mobilebackup2 sparse backup file injection.
-- **DarkSword** (iOS 17.0 – 18.7.1 / 26.0 – 26.0.1) — Kernel vulnerability and sandbox utility.
-- **Airlift** (iOS 18.0 – 27.0.1) — Network tunneling and high-speed file transfer engine.
-- **Escape** (iOS 26.0 – 27.2) — Sandbox escape and container access primitive.
-- **WorseQuery** (iOS 26.0 – 27.3) — Inode and file descriptor container resolution.
-- **hotd0g** (iOS 15.0 – 27.3) — AppleEvent / Shortcuts daemon based file writer.
-- **PosterRestore** (iOS 16.0 – 26.1) — PosterBoard wallpaper database injector.
+| Exploit / Engine | Supported iOS Versions | Description |
+| - | - | - |
+| **hotd0g** | iOS 15.0 – 27.3 | AppleEvent / Shortcuts daemon based file writer. |
+| **WorseQuery** | iOS 26.0 – 27.3 | Inode and file descriptor container resolution. |
+| **Escape** | iOS 26.0 – 27.2 | Sandbox escape and container access primitive. |
+| **Airlift** | iOS 18.0 – 27.0.1 | Network tunneling and high-speed file transfer engine. |
+| **BookRestore** | iOS 17.4 – 18.7.4 / 26.0 – 26.2 | Database and book container injection. |
+| **PosterRestore** | iOS 16.0 – 26.1 | PosterBoard wallpaper database injector. |
+| **DarkSword** | iOS 17.0 – 18.7.1 / 26.0 – 26.0.1 | Kernel vulnerability and sandbox utility. |
+| **SparseRestore** | iOS 17.0 – 18.1 | Mobilebackup2 sparse backup file injection. |
+| **KFD** | iOS 16.1.2 – 16.6 | Kernel memory read/write primitive. |
+| **MacDirtyCow** | iOS 15.0 – 16.1.2 | File overwrite via kernel race condition. |
 
 ---
 
