@@ -83,17 +83,18 @@ Swiss Knife is structured into several robust architectural layers:
 - [rooootdev](https://github.com/rooootdev) and the [LARA](https://github.com/rooootdev/lara) contributors — the upstream base from which Swiss Knife was derived and extended.
 
 ### Exploits & Low-Level Research
-- [opa334](https://github.com/opa334) (Lars Fröder) — kernel exploit PoC, ChOma and XPF patching frameworks.
+- [opa334](https://github.com/opa334) (Lars Fröder) — kernel exploit PoC, ChOma and XPF patching frameworks, Fugu15/Dopamine primitives.
+- [Ian Beer](https://github.com/ianbeer) / Google Project Zero — original MacDirtyCow (CVE-2022-46689) `vm_unaligned_copy_switch_race` PoC.
 - [felix-pb](https://github.com/felix-pb) (Félix Poulin-Bélanger) — original `libkfd` kernel read/write implementation (Copyright © 2023).
 - [forcequitOS](https://github.com/forcequitOS) (Taj / forcequit) — `worse_query` and `pathleak` sandbox escape for iOS 26–27 (Copyright © 2026, GPL-3.0).
 - [lostfnm](https://github.com/lostfnm) (Simon Münch) — `hotd0g` exploit and low-level shim (Copyright © 2026, GPL-3.0-or-later).
-- [leminlimez](https://github.com/leminlimez) — Pocket-Poster / PosterRestore, Nugget-Mobile backup layout, Cowabunga-explore-repo icon themes (GPL-3.0 / AGPL-3.0).
+- [leminlimez](https://github.com/leminlimez) — Pocket-Poster / PosterRestore, Nugget-Mobile backup layout, Cowabunga / Cardinal (MacDirtyCowSwift), Cowabunga-explore-repo icon themes (GPL-3.0 / AGPL-3.0).
 - [JJTech0130](https://github.com/JJTech0130) (James Gill) — SparseRestore original restore transport (Copyright © 2024, MIT).
 - [khanhduytran0](https://github.com/khanhduytran0) (Duy Tran) — SparseBox, SparseRestore modifications and path-traversal analysis (AGPL-3.0).
 - [jkcoxson](https://github.com/jkcoxson) (Jackson Coxson) — idevice mobilebackup2 FFI signatures, pairing-file protocol and provider layout (Copyright © 2026, MIT).
 - [alfiecg24](https://github.com/alfiecg24) (Alfie CG) — `libgrabkernel2` kernelcache extraction utilities.
 - [jailbreakdotparty](https://github.com/jailbreakdotparty) — Erosion sandbox-escape integration and the PartyUI SwiftUI component library.
-- htrowii — `funVnodeOverwrite2` primitive (`thanks_opa334dev_htrowii.h`).
+- htrowii — `grant_full_disk_access` and `funVnodeOverwrite2` primitives (`thanks_opa334dev_htrowii.h`).
 - AppInstaller iOS — help with kernel offsets (credited by LARA).
 - [0xJohnny](https://github.com/0xJohnny) — OTA Update Disabler implementation (credited by LARA).
 - [roothide](https://github.com/roothide) — RootHideManagerApp architecture and process management utilities.
@@ -119,4 +120,6 @@ Swiss Knife is structured into several robust architectural layers:
 ---
 
 ## License
-Swiss Knife is open-source software. Individual exploit modules and third-party libraries retain their respective licenses (MIT, GPLv3, AGPL-3.0). See individual source directories and `THIRD_PARTY_NOTICES.txt` for details.
+Swiss Knife is released under the **GNU Affero General Public License v3.0** — see [`LICENSE`](LICENSE).
+
+Third-party components retain their respective licenses (MIT, GPL-3.0, AGPL-3.0). Full attribution and license details are available in [`NOTICE.md`](NOTICE.md) and [`Swiss Knife/Resources/THIRD_PARTY_NOTICES.txt`](Swiss%20Knife/Resources/THIRD_PARTY_NOTICES.txt).
