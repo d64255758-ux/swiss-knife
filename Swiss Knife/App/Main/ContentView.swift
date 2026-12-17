@@ -18,6 +18,7 @@ nonisolated enum ExploitEngine: String, CaseIterable, Identifiable {
 }
 
 nonisolated enum ExploitFeature: CaseIterable {
+    case resolution
     case passcode
     case wallpapers
     case fonts
@@ -28,10 +29,14 @@ extension ExploitEngine {
 
 
     nonisolated func supports(_ feature: ExploitFeature, sandboxReady: Bool = true) -> Bool {
+        // Screen resolution settings are wired to the hotd0g engine only.
+        if feature == .resolution { return self == .hotd0g }
         if self == .jailbreak { return true }
         if self == .bookRestore { return feature == .passcode }
 
         switch feature {
+        case .resolution:
+            return self == .hotd0g
         case .passcode:
             switch self {
             case .darkSword, .airlift, .sparseRestore, .macDirtyCow, .hotd0g, .kfd:
@@ -301,6 +306,10 @@ struct ContentView: View {
 
                     if selectedExploit == .hotd0g {
                         hotd0gExploitControlSection
+                    }
+
+                    if selectedExploit?.supports(.resolution, sandboxReady: mgr.sbxready) == true {
+                        resolutionSection
                     }
 
                     if selectedExploit == .kfd {
@@ -819,6 +828,18 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 self.kfdReady = false
                 self.kfdBusy = false
+            }
+        }
+    }
+
+    private var resolutionSection: some View {
+        Section(header: CustomSectionHeader(title: "Разрешение экрана", icon: "rectangle.dashed")) {
+            NavigationLink { ResolutionView(mgr: mgr) } label: {
+                ActionRowLabel(
+                    title: "Настройка разрешения",
+                    subtitle: "Пресеты дисплеев и ручной ввод ширины и высоты",
+                    systemImage: "rectangle.dashed", tint: .teal
+                )
             }
         }
     }
