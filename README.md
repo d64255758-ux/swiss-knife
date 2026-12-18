@@ -113,6 +113,10 @@ Swiss Knife is structured into several robust architectural layers:
 - [neonmodder123](https://github.com/neonmodder123) — `theme-repo` passcode themes catalogue.
 - [leminlimez](https://github.com/leminlimez) — Cowabunga-explore-repo icon themes catalogue.
 
+### Resolution Feature References & Credits
+- [Jond-ie/ResSet27](https://github.com/Jond-ie/ResSet27) — reference implementation and inspiration for the screen resolution override, persistence and restore logic.
+- [sourcelocation/ResSet16](https://github.com/sourcelocation/ResSet16) — original custom resolution plist write and daemon restart approach used as the basis for the jailbreak/Root resolution flow.
+
 ### Special Thanks
 - [mapix3](https://github.com/mapix3) — huge thanks for helping implement the depth effect for wallpapers on iOS 27.
 - The iOS Jailbreaking & Customization Community — countless testers, translators and security researchers who contributed bug reports, localizations and validation.

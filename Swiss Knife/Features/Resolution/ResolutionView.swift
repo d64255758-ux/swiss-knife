@@ -2,7 +2,7 @@
 //  ResolutionView.swift
 //  Swiss Knife
 //
-//  Screen resolution editor for the hotd0g exploit engine.
+//  Screen resolution editor for the hotd0g engine.
 //  The editor stays inactive until hotd0g is started from the main screen
 //  with "Запустить эксплойт" (Run exploit).
 //
@@ -13,19 +13,29 @@ import UIKit
 struct ResolutionView: View {
     @ObservedObject var mgr: SwissKnifeManager
 
-    @State private var widthText = "\(Int(UIScreen.main.nativeBounds.width))"
-    @State private var heightText = "\(Int(UIScreen.main.nativeBounds.height))"
-    @State private var currentOverride: (width: Int, height: Int)?
-    @State private var message: String?
-    @State private var showingPresets = false
-    @State private var showingAbout = false
+    @State private var heightText = String(ResolutionView.nativeSize.height)
+    @State private var widthText = String(ResolutionView.nativeSize.width)
+    @State private var savedSize: ResolutionSize?
+    @State private var alertMessage: String?
     @State private var lockedRatio: Double?
-    @State private var showResetConfirmation = false
-    @State private var isConnected = Hotd0gEngine.isStarted
+    @State private var isConnected = ResolutionManager.isReady
     @State private var isBusy = false
+    @State private var isApplying = false
+    @State private var progressSuccess = false
+    @State private var showingPresets = false
+    @State private var showResetConfirmation = false
 
-    private var nativeSize: String {
-        "\(Int(UIScreen.main.nativeBounds.width)) × \(Int(UIScreen.main.nativeBounds.height))"
+    // MARK: - Device geometry
+
+    private static var nativeSize: ResolutionSize {
+        let bounds = UIScreen.main.nativeBounds
+        return ResolutionSize(width: Int(bounds.width), height: Int(bounds.height))
+    }
+
+    private var native: ResolutionSize { Self.nativeSize }
+
+    private var nativeDisplay: Display {
+        Display(width: native.width, height: native.height)
     }
 
     private var model: String {
@@ -33,102 +43,91 @@ struct ResolutionView: View {
         uname(&info)
         let machine = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let matches = Display.catalog.filter { $0.models.contains { $0.ids.contains(machine) } }
-        let row = matches.first { $0.id == nativeSize } ?? matches.first
+        let row = matches.first { $0.id == nativeDisplay.id } ?? matches.first
         return row?.models.first { $0.ids.contains(machine) }?.name.components(separatedBy: " (").first ?? UIDevice.current.model
     }
 
-    private var native: Display {
-        let size = UIScreen.main.nativeBounds
-        return Display(width: Int(size.width), height: Int(size.height))
+    // MARK: - Input state
+
+    private var targetSize: ResolutionSize? {
+        guard let height = Int(heightText), let width = Int(widthText) else { return nil }
+        let size = ResolutionSize(width: width, height: height)
+        return size.isValid ? size : nil
     }
 
-    private var dimensions: Display? {
-        guard !isSavingInvalid, let w = Int(widthText), let h = Int(heightText) else { return nil }
-        return Display(width: w, height: h)
+    private var targetDisplay: Display? {
+        guard let size = targetSize else { return nil }
+        return Display(width: size.width, height: size.height)
     }
 
     private var presetLabel: String {
-        guard let row = dimensions else { return L("Другое") }
-        if row.id == native.id { return L("Нативный") }
-        return Display.catalog.contains { $0.id == row.id } ? row.id : L("Другое")
+        guard let size = targetSize else { return L("Другое") }
+        if size == native { return L("Нативный") }
+        let identifier = size.label
+        return Display.catalog.contains { $0.id == identifier } ? identifier : L("Другое")
     }
 
-    private var changed: Bool {
-        dimensions?.width != (currentOverride?.width ?? native.width) ||
-        dimensions?.height != (currentOverride?.height ?? native.height)
+    private var hasUnsavedChanges: Bool {
+        guard let target = targetSize else { return true }
+        return target != (savedSize ?? native)
     }
+
+    private var hasAspectRatioWarning: Bool {
+        guard let row = targetDisplay else { return false }
+        return abs(row.ratio / nativeDisplay.ratio - 1) > 0.005
+    }
+
+    // MARK: - Body
 
     var body: some View {
         Form {
-            displaySection
+            headerSection
             pixelsSection
+            progressSection
             actionsSection
         }
         .navigationTitle(L("Разрешение экрана"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingPresets) {
-            DisplayPicker(native: native, selectedID: dimensions?.id) { row in
-                guard let row else { lockedRatio = nil; return }
-                widthText = String(row.width)
+            DisplayPicker(native: nativeDisplay, selectedID: targetDisplay?.id) { row in
+                guard let row else {
+                    lockedRatio = nil
+                    return
+                }
                 heightText = String(row.height)
-                if lockedRatio != nil { lockedRatio = row.ratio }
+                widthText = String(row.width)
+                if lockedRatio != nil { lockedRatio = Double(row.width) / Double(row.height) }
             }
         }
-        .sheet(isPresented: $showingAbout) {
-            aboutSheet
-        }
         .onAppear {
-            refresh(applyLockedRatio: true)
+            refresh()
         }
         .resolutionScrollDismissesKeyboard()
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button { showingAbout = true } label: {
-                    Label(L("О программе"), systemImage: "info.circle")
-                }
-            }
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button(L("Готово")) {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    refresh()
-                } label: {
-                    Label(L("Обновить"), systemImage: "arrow.clockwise")
-                }
-            }
         }
-        .confirmationDialog(L("Сбросить разрешение?"), isPresented: $showResetConfirmation, titleVisibility: .visible) {
-            Button(L("Сбросить до нативного"), role: .destructive) {
-                resetResolution()
-            }
-            Button(L("Отмена"), role: .cancel) { }
-        } message: {
-            Text(L("Сохранённые размеры холста будут удалены."))
-        }
-        .alert(L("Разрешение экрана"), isPresented: Binding(
-            get: { message != nil },
-            set: { if !$0 { message = nil } }
-        )) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(message ?? "")
-        }
+
     }
 
     // MARK: - Sections
 
-    private var displaySection: some View {
+    private var headerSection: some View {
         Section {
-            infoRow(L("Устройство"), value: model)
-            infoRow(L("Нативный"), value: nativeSize)
-            infoRow(L("Сохранённое"), value: currentOverride.map { "\($0.width) × \($0.height)" } ?? "—")
-            infoRow("hotd0g", value: isConnected ? L("Подключён") : L("Не подключён"))
+            HStack {
+                Text(model)
+                    .font(.headline)
+                Spacer()
+                Text("\(native.height) × \(native.width)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundColor(.secondary)
+            }
         } header: {
-            Text(L("Дисплей"))
+            Text(L(ResolutionManager.isJailbreakMode ? "Кастомное разрешение" : "Дисплей"))
         } footer: {
             if !isConnected {
                 Text(L("Нажмите «Запустить эксплойт» на главном экране, чтобы включить hotd0g."))
@@ -142,42 +141,49 @@ struct ResolutionView: View {
                 HStack {
                     Text(L("Пресет")).foregroundColor(.primary)
                     Spacer()
-                    Text(presetLabel).monospacedDigit().foregroundColor(.secondary)
                     Image(systemName: "chevron.right")
                         .font(.footnote.bold())
                         .foregroundColor(.secondary)
                         .accessibilityHidden(true)
                 }
             }
-            .disabled(!isConnected)
-            dimensionField(L("Ширина"), text: input(width: true))
-                .disabled(!isConnected)
-            dimensionField(L("Высота"), text: input(width: false))
-                .disabled(!isConnected)
+            .disabled(!isConnected || isBusy)
+
+            dimensionField(L("Высота"), text: input(height: true))
+                .disabled(!isConnected || isBusy)
+            dimensionField(L("Ширина"), text: input(height: false))
+                .disabled(!isConnected || isBusy)
+
             Toggle(L("Зафиксировать соотношение сторон"), isOn: Binding(
                 get: { lockedRatio != nil },
-                set: { lockedRatio = $0 ? dimensions?.ratio : nil }
+                set: { lockedRatio = $0 ? targetSize.map { Double($0.width) / Double($0.height) } : nil }
             ))
-            .disabled(!isConnected || (dimensions == nil && lockedRatio == nil))
-            Button {
-                saveResolution()
-            } label: {
-                Text(L("Сохранить разрешение"))
-            }
-            .disabled(!isConnected || isSavingInvalid || isBusy)
+            .disabled(!isConnected || isBusy || (targetSize == nil && lockedRatio == nil))
         } header: {
-            HStack {
-                Text(L("Пиксели"))
-                Spacer()
-                if changed { Text(L("Есть несохранённые изменения")).textCase(nil) }
-            }
+            Text(L("Пиксели"))
         } footer: {
-            if let row = dimensions {
-                if abs(row.ratio / native.ratio - 1) > 0.005 {
-                    Text(L("Соотношение сторон отличается от дисплея устройства."))
-                }
-            } else {
+            if targetDisplay == nil {
                 Text(L("Ширина 320–4096 px · Высота 480–4096 px"))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var progressSection: some View {
+        if isApplying || progressSuccess || alertMessage != nil {
+            Section {
+                RunningProgressBar(
+                    isSuccess: progressSuccess && !isApplying && alertMessage == nil,
+                    isError: alertMessage != nil,
+                    errorMessage: alertMessage,
+                    customStatus: isApplying ? "Применить разрешение экрана" : nil,
+                    isActive: isApplying,
+                    onDismiss: {
+                        alertMessage = nil
+                        progressSuccess = false
+                    }
+                )
+                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
             }
         }
     }
@@ -185,55 +191,40 @@ struct ResolutionView: View {
     private var actionsSection: some View {
         Section {
             Button {
-                mgr.respring()
+                applyChanges()
             } label: {
-                Label(L("Применить изменения"), systemImage: "arrow.clockwise")
+                ActionRowLabel(
+                    title: L("Применить разрешение экрана"),
+                    systemImage: "paintpalette.fill",
+                    tint: .blue,
+                    titleColor: .primary,
+                    isEmphasized: true
+                )
             }
-            .disabled(!isConnected)
+            .disabled(!isConnected || targetSize == nil || isBusy)
 
-            Button(role: .destructive) {
-                showResetConfirmation = true
+            Button {
+                resetToNativeBase()
             } label: {
-                Text(L("Сбросить до нативного разрешения"))
+                ActionRowLabel(
+                    title: L("Восстановить оригинал системы"),
+                    systemImage: "arrow.counterclockwise",
+                    tint: .orange,
+                    titleColor: .orange,
+                    isEmphasized: false
+                )
             }
-            .disabled(!isConnected || currentOverride == nil || isBusy)
+            .disabled(!isConnected || isBusy)
         } header: {
             Text(L("Действия"))
         } footer: {
-            Text(L("Если после respring разрешение не изменилось, может потребоваться перезагрузка устройства."))
+            if !ResolutionManager.isJailbreakMode {
+                Text(L("Внимание: после смены разрешения возможен чёрный экран, и тогда устройство придётся сбрасывать."))
+            }
         }
     }
 
-    private var aboutSheet: some View {
-        NavigationView {
-            Form {
-                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-                    Section {
-                        infoRow(L("Версия"), value: version)
-                    } header: {
-                        Text(L("О программе"))
-                    }
-                }
-                Section {
-                    Link("DeviceKit", destination: URL(string: "https://github.com/devicekit/DeviceKit")!)
-                    Link("iOS Resolution", destination: URL(string: "https://www.ios-resolution.com/")!)
-                } header: {
-                    Text(L("Данные дисплеев"))
-                }
-            }
-            .navigationTitle(L("О программе"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(L("Готово")) { showingAbout = false }
-                }
-            }
-        }
-        .navigationViewStyle(.stack)
-        .resolutionPresentationDetents()
-    }
-
-    // MARK: - Helpers
+    // MARK: - Rows and fields
 
     private func infoRow(_ title: String, value: String) -> some View {
         HStack {
@@ -246,19 +237,17 @@ struct ResolutionView: View {
         }
     }
 
-    private func input(width: Bool) -> Binding<String> {
-        Binding(get: { width ? widthText : heightText }, set: { text in
+    private func input(height: Bool) -> Binding<String> {
+        Binding(get: { height ? heightText : widthText }, set: { text in
             let digits = String(text.filter { $0.isASCII && $0.isNumber }.prefix(4))
-            if width { widthText = digits } else { heightText = digits }
-            guard let ratio = lockedRatio, let n = Double(digits), n > 0 else { return }
-            if width { heightText = String(Int((n * ratio).rounded())) }
-            else { widthText = String(Int((n / ratio).rounded())) }
+            if height { heightText = digits } else { widthText = digits }
+            guard let ratio = lockedRatio, let value = Double(digits), value > 0 else { return }
+            if height {
+                widthText = String(Int((value * ratio).rounded()))
+            } else {
+                heightText = String(Int((value / ratio).rounded()))
+            }
         })
-    }
-
-    private var isSavingInvalid: Bool {
-        guard let width = Int(widthText), let height = Int(heightText) else { return true }
-        return width < 320 || height < 480 || width > 4096 || height > 4096
     }
 
     private func dimensionField(_ title: String, text: Binding<String>) -> some View {
@@ -277,89 +266,107 @@ struct ResolutionView: View {
         }
     }
 
-    // MARK: - hotd0g actions
+    // MARK: - Actions
 
-    /// Only re-reads the engine state and the saved override. It never starts
-    /// or connects hotd0g — that is done exclusively by "Запустить эксплойт".
-    private func refresh(applyLockedRatio: Bool = false) {
+    private func refresh() {
         DispatchQueue.global(qos: .userInitiated).async {
-            let started = Hotd0gEngine.isStarted
-            var saved: (width: Int, height: Int)?
+            let started = ResolutionManager.isReady
+            var saved: ResolutionSize?
             if started {
                 saved = try? ResolutionManager.shared.currentOverride()
             }
             DispatchQueue.main.async {
-                isConnected = Hotd0gEngine.isStarted
-                currentOverride = saved
+                isConnected = ResolutionManager.isReady
+                savedSize = saved
                 if let saved {
-                    widthText = "\(saved.width)"
-                    heightText = "\(saved.height)"
-                }
-                if applyLockedRatio {
-                    lockedRatio = dimensions?.ratio
+                    heightText = String(saved.height)
+                    widthText = String(saved.width)
+                } else {
+                    heightText = String(native.height)
+                    widthText = String(native.width)
                 }
             }
         }
     }
 
-    private func saveResolution() {
-        guard isConnected else {
-            message = ResolutionManagerError.engineNotStarted.localizedDescription
-            return
-        }
-        guard let width = Int(widthText), let height = Int(heightText), !isBusy else { return }
+    private func applyChanges() {
+        guard ensureConnected(), let size = targetSize, !isBusy else { return }
+
         isBusy = true
+        isApplying = true
+        progressSuccess = false
+        alertMessage = nil
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                try ResolutionManager.shared.setResolution(width: width, height: height)
-                let connected = Hotd0gEngine.isStarted
+                try ResolutionManager.shared.setResolution(width: size.width, height: size.height, nativeWidth: native.width, nativeHeight: native.height)
+                ResolutionManager.applyDisplayStack()
                 DispatchQueue.main.async {
+                    savedSize = size
                     isBusy = false
-                    isConnected = connected
-                    currentOverride = (width: width, height: height)
-                    message = L("Сохранено %@ × %@. Нажмите «Применить изменения», чтобы перезагрузить SpringBoard.", String(width), String(height))
+                    isApplying = false
+                    isConnected = ResolutionManager.isReady
+                    progressSuccess = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        mgr.respring()
+                    }
                 }
             } catch {
-                let connected = Hotd0gEngine.isStarted
                 DispatchQueue.main.async {
                     isBusy = false
-                    isConnected = connected
-                    message = error.localizedDescription
+                    isApplying = false
+                    isConnected = ResolutionManager.isReady
+                    progressSuccess = false
+                    alertMessage = error.localizedDescription
                 }
             }
         }
     }
 
-    private func resetResolution() {
-        guard isConnected else {
-            message = ResolutionManagerError.engineNotStarted.localizedDescription
-            return
-        }
-        guard !isBusy else { return }
+    private func resetToNativeBase() {
+        guard ensureConnected(), !isBusy else { return }
+
         isBusy = true
+        isApplying = true
+        progressSuccess = false
+        alertMessage = nil
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try ResolutionManager.shared.resetResolution()
-                let connected = Hotd0gEngine.isStarted
+                ResolutionManager.applyDisplayStack()
                 DispatchQueue.main.async {
                     isBusy = false
-                    isConnected = connected
-                    currentOverride = nil
-                    widthText = "\(Int(UIScreen.main.nativeBounds.width))"
-                    heightText = "\(Int(UIScreen.main.nativeBounds.height))"
-                    if lockedRatio != nil { lockedRatio = native.ratio }
-                    message = L("Переопределение разрешения удалено.")
+                    isApplying = false
+                    isConnected = ResolutionManager.isReady
+                    savedSize = nil
+                    heightText = String(native.height)
+                    widthText = String(native.width)
+                    if lockedRatio != nil { lockedRatio = Double(native.width) / Double(native.height) }
+                    progressSuccess = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        mgr.respring()
+                    }
                 }
             } catch {
-                let connected = Hotd0gEngine.isStarted
                 DispatchQueue.main.async {
                     isBusy = false
-                    isConnected = connected
-                    message = error.localizedDescription
+                    isApplying = false
+                    isConnected = ResolutionManager.isReady
+                    progressSuccess = false
+                    alertMessage = error.localizedDescription
                 }
             }
         }
     }
+
+    private func ensureConnected() -> Bool {
+        isConnected = ResolutionManager.isReady
+        guard isConnected else {
+            alertMessage = ResolutionManagerError.engineNotStarted.localizedDescription
+            return false
+        }
+        return true
+    }
+
 }
 
 private extension View {

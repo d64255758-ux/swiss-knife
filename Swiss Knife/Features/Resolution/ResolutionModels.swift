@@ -2,8 +2,8 @@
 //  ResolutionModels.swift
 //  Swiss Knife
 //
-//  Display catalogue and preset picker for the screen resolution editor.
-//  Display identifiers come from DeviceKit, pixel dimensions from iOS Resolution.
+//  Display catalogue and flat preset picker for the screen resolution editor.
+//  Displays are sorted strictly by pixel count / aspect ratio from lowest to highest.
 //
 
 import SwiftUI
@@ -17,53 +17,60 @@ nonisolated struct Display: Codable, Identifiable, Hashable {
     var id: String { "\(width) × \(height)" }
     var ratio: Double { Double(height) / Double(width) }
     var names: String { models.map(\.name).joined(separator: ", ") }
+    var totalPixels: Int { width * height }
+
     static let catalog: [Display] = {
         guard let url = Bundle.main.url(forResource: "Displays", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let rows = try? JSONDecoder().decode([Display].self, from: data) else { return [] }
-        return rows.sorted { $0.width < $1.width }
+        // Sort flatly by total pixels from lowest to highest without any categories/sections
+        return rows.sorted { $0.totalPixels < $1.totalPixels }
     }()
 }
 
 struct DisplayPicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
-    @State private var padsExpanded = false
     let native: Display
     let selectedID: String?
     let choose: (Display?) -> Void
+
     var body: some View {
         NavigationView {
             List {
-                Group {
-                    let current = Display.catalog.first { $0.id == native.id } ?? native
-                    let others = Display.catalog.filter { $0.id != native.id && matches($0) }
-                    let similar = others.filter { abs($0.ratio / native.ratio - 1) <= 0.005 }
-                    let rest = others.filter { abs($0.ratio / native.ratio - 1) > 0.005 }
-                    let pads = rest.filter { $0.names.hasPrefix("iPad") }
-                    if matches(current) || searchMatchesThisDevice {
-                        group(L("Это устройство"), [current])
-                    } else if others.isEmpty {
-                        Text(L("Ничего не найдено"))
-                            .foregroundColor(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
-                    group(L("Похожее соотношение сторон"), similar)
-                    group(L("Другие iPhone"), rest.filter { $0.names.hasPrefix("iPhone") })
-                    if !pads.isEmpty {
-                        if search.isEmpty {
-                            DisclosureGroup(isExpanded: $padsExpanded) {
-                                rows(pads)
-                            } label: {
-                                Text("iPads")
+                let filtered = Display.catalog.filter { matches($0) }
+                
+                ForEach(filtered) { row in
+                    let selected = row.id == selectedID
+                    Button {
+                        choose(row)
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(row.id).monospacedDigit().font(.headline)
+                                if !row.names.isEmpty {
+                                    Text(row.names)
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
                             }
-                        } else {
-                            group("iPads", pads)
+                            Spacer()
+                            if selected {
+                                Image(systemName: "checkmark").foregroundColor(.accentColor)
+                            }
                         }
+                        .contentShape(Rectangle())
                     }
-                    if search.isEmpty {
-                        Button(L("Свои размеры")) { choose(nil); dismiss() }
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+
+                if filtered.isEmpty {
+                    Text(L("Ничего не найдено"))
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
                 }
             }
             .searchable(text: $search, prompt: L("Поиск по модели или разрешению"))
@@ -77,43 +84,9 @@ struct DisplayPicker: View {
         }
         .navigationViewStyle(.stack)
     }
-    private var searchMatchesThisDevice: Bool {
-        "This Device Native".localizedCaseInsensitiveContains(search)
-            || L("Это устройство").localizedCaseInsensitiveContains(search)
-    }
+
     private func matches(_ row: Display) -> Bool {
         func normalize(_ s: String) -> String { s.lowercased().replacingOccurrences(of: "×", with: "x").replacingOccurrences(of: " ", with: "") }
         return search.isEmpty || normalize(row.names + " " + row.id).contains(normalize(search))
-    }
-    @ViewBuilder private func group(_ title: String, _ items: [Display]) -> some View {
-        if !items.isEmpty { Section(header: Text(title)) { rows(items) } }
-    }
-    private func rows(_ items: [Display]) -> some View {
-        ForEach(items) { row in
-            let selected = row.id == selectedID
-            Button {
-                choose(row)
-                UISelectionFeedbackGenerator().selectionChanged()
-                dismiss()
-            } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(row.id).monospacedDigit()
-                        if !row.names.isEmpty {
-                            Text(row.names)
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if selected {
-                        Image(systemName: "checkmark").foregroundColor(.accentColor)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-        }
     }
 }

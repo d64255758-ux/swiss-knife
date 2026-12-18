@@ -2,18 +2,26 @@
 //  ResolutionManager.swift
 //  Swiss Knife
 //
-//  Writes the SpringBoard rendering canvas size to
-//  com.apple.iokit.IOMobileGraphicsFamily.plist through the hotd0g engine.
-//  All operations require the hotd0g engine to be started explicitly.
+//  Screen resolution override for the hotd0g engine with native backup support.
 //
 
 import Foundation
+import Darwin
 
-struct ResolutionPreset: Identifiable {
-    let id = UUID()
-    let name: String
+nonisolated struct ResolutionSize: Equatable {
+    static let widthRange = 320...4096
+    static let heightRange = 480...4096
+
     let width: Int
     let height: Int
+
+    var isValid: Bool {
+        Self.widthRange.contains(width) && Self.heightRange.contains(height)
+    }
+
+    var label: String {
+        "\(width) × \(height)"
+    }
 }
 
 nonisolated enum ResolutionManagerError: LocalizedError {
@@ -41,109 +49,263 @@ nonisolated enum ResolutionManagerError: LocalizedError {
 
 nonisolated final class ResolutionManager {
     static let shared = ResolutionManager()
+
+    static let domain = "com.apple.iokit.IOMobileGraphicsFamily"
     static let plistPath = "/private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist"
+    static let backupPlistPath = "/private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.native.plist"
 
-    private static let plistDirectory = "/private/var/mobile/Library/Preferences"
-    private static let plistName = "com.apple.iokit.IOMobileGraphicsFamily.plist"
+    private static let prefsDirectory = "/private/var/mobile/Library/Preferences"
+    private static let prefsPlistName = "com.apple.iokit.IOMobileGraphicsFamily.plist"
+    private static let widthKey = "canvas_width"
+    private static let heightKey = "canvas_height"
 
-    static let presets: [ResolutionPreset] = [
-        .init(name: "iPhone 16 / 15 / 14 Pro (1179×2556)", width: 1179, height: 2556),
-        .init(name: "iPhone 16 Pro Max (1320×2868)", width: 1320, height: 2868),
-        .init(name: "iPhone 15 Pro Max / 14 Pro Max (1290×2796)", width: 1290, height: 2796),
-        .init(name: "iPhone 13 / 14 (1170×2532)", width: 1170, height: 2532),
-        .init(name: "iPhone 13 mini (1080×2340)", width: 1080, height: 2340),
-        .init(name: "iPhone SE / 8 (750×1334)", width: 750, height: 1334),
-        .init(name: "iPad Pro 11\" Scaled (1668×2388)", width: 1668, height: 2388)
-    ]
+    private let lock = NSRecursiveLock()
 
-    /// Runs `body` with hotd0g access applied to the Preferences directory.
-    /// Granting the directory (instead of the plist itself) keeps the first
-    /// write working on devices where the plist does not exist yet.
-    private func withPlistAccess<T>(requireWritable: Bool, _ body: (String) throws -> T) throws -> T {
-        // Never let the resolution editor start hotd0g on its own: it must be
-        // launched from the main screen with "Запустить эксплойт" first.
-        guard Hotd0gEngine.isStarted else {
-            throw ResolutionManagerError.engineNotStarted
-        }
-        return try Hotd0gEngine.withAccess(
-            path: Self.plistDirectory,
-            createDir: true,
-            requireWritable: requireWritable
-        ) { accessibleDir in
-            try body((accessibleDir as NSString).appendingPathComponent(Self.plistName))
+    // MARK: - Engine availability
+
+    static var isJailbreakMode: Bool {
+        let raw = UserDefaults.standard.string(forKey: "selectedExploitEngine") ?? ""
+        return raw.caseInsensitiveCompare("Jailbreak") == .orderedSame
+            || raw.caseInsensitiveCompare("Root") == .orderedSame
+    }
+
+    static var isReady: Bool {
+        isJailbreakMode || Hotd0gEngine.isStarted
+    }
+
+    // MARK: - Reading
+
+    func currentOverride() throws -> ResolutionSize? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        return try withPreferencesAccess(requireWritable: false) { path in
+            try readSize(at: path)
         }
     }
 
-    func currentOverride() throws -> (width: Int, height: Int)? {
-        let fm = FileManager.default
-        return try withPlistAccess(requireWritable: false) { path in
-            guard fm.fileExists(atPath: path) else { return nil }
-            let dict = try readPlist(at: path)
-            guard let w = dict["canvas_width"] as? Int,
-                  let h = dict["canvas_height"] as? Int else { return nil }
-            return (w, h)
-        }
-    }
+    // MARK: - Writing
 
-    func setResolution(width: Int, height: Int) throws {
-        guard width >= 320 && height >= 480 && width <= 4096 && height <= 4096 else {
+    func setResolution(width: Int, height: Int, nativeWidth: Int, nativeHeight: Int) throws {
+        let size = ResolutionSize(width: width, height: height)
+        guard size.isValid else {
             throw ResolutionManagerError.invalidBounds
         }
-        try withPlistAccess(requireWritable: true) { path in
-            var dict = try currentOverrideDictionary(at: path)
-            dict["canvas_width"] = width
-            dict["canvas_height"] = height
+
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard Self.isReady else {
+            throw ResolutionManagerError.engineNotStarted
+        }
+
+        let fm = FileManager.default
+
+        // 1. Save native backup plist right away so it's always available for instant restore
+        try? writeBackupPlist(nativeWidth: nativeWidth, nativeHeight: nativeHeight)
+
+        // 2. Write custom resolution plist
+        try withPreferencesAccess(requireWritable: true) { prefsDir in
+            let plistPath = (prefsDir as NSString).appendingPathComponent(Self.prefsPlistName)
+            if fm.fileExists(atPath: plistPath) {
+                try? fm.removeItem(atPath: plistPath)
+            }
+
+            let dict: [String: Any] = [
+                Self.widthKey: width,
+                Self.heightKey: height
+            ]
             let data: Data
             do {
                 data = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
             } catch {
-                throw ResolutionManagerError.ioFailed(path, error.localizedDescription)
+                throw ResolutionManagerError.ioFailed(plistPath, error.localizedDescription)
             }
+
             do {
-                try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+                try data.write(to: URL(fileURLWithPath: plistPath), options: .atomic)
             } catch {
-                // If atomic rename fails inside the granted scope, try a direct write.
-                do {
-                    try data.write(to: URL(fileURLWithPath: path), options: [])
-                } catch let fallbackError {
-                    throw ResolutionManagerError.ioFailed(path, fallbackError.localizedDescription)
-                }
+                try data.write(to: URL(fileURLWithPath: plistPath), options: [])
             }
-            guard let saved = try? currentOverride(),
-                  saved.width == width, saved.height == height else {
+
+            guard let saved = try? readSize(at: plistPath), saved == size else {
                 throw ResolutionManagerError.verificationFailed
             }
         }
+
+        _ = Self.updatePreferencesCache(width: width, height: height)
+        Self.flushPreferencesCache()
+        Self.log("Сохранено: \(size.label) (нативный бэкап подготовлен)")
+    }
+
+    private func writeBackupPlist(nativeWidth: Int, nativeHeight: Int) throws {
+        let dict: [String: Any] = [
+            Self.widthKey: nativeWidth,
+            Self.heightKey: nativeHeight
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+        let url = URL(fileURLWithPath: Self.backupPlistPath)
+        try? FileManager.default.removeItem(at: url)
+        try data.write(to: url, options: .atomic)
     }
 
     func resetResolution() throws {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard Self.isReady else {
+            throw ResolutionManagerError.engineNotStarted
+        }
+
         let fm = FileManager.default
-        try withPlistAccess(requireWritable: true) { path in
-            guard fm.fileExists(atPath: path) else { return }
-            do {
-                try fm.removeItem(atPath: path)
-            } catch {
-                throw ResolutionManagerError.ioFailed(path, error.localizedDescription)
+        try withPreferencesAccess(requireWritable: true) { prefsDir in
+            let plistPath = (prefsDir as NSString).appendingPathComponent(Self.prefsPlistName)
+            if fm.fileExists(atPath: plistPath) {
+                try fm.removeItem(atPath: plistPath)
+            }
+            // If backup native plist exists, we can also restore it or remove override
+            if fm.fileExists(atPath: Self.backupPlistPath) {
+                try? fm.removeItem(atPath: Self.backupPlistPath)
             }
         }
+
+        _ = Self.updatePreferencesCache(width: nil, height: nil)
+        Self.flushPreferencesCache()
+        Self.log("Сброшено до нативного")
     }
 
-    private func currentOverrideDictionary(at path: String) throws -> [String: Any] {
-        guard FileManager.default.fileExists(atPath: path) else { return [:] }
-        return try readPlist(at: path)
-    }
+    // MARK: - Applying
 
-    private func readPlist(at path: String) throws -> [String: Any] {
-        let data: Data
-        do {
-            data = try Data(contentsOf: URL(fileURLWithPath: path))
-        } catch {
-            throw ResolutionManagerError.ioFailed(path, error.localizedDescription)
+    static func applyDisplayStack() {
+        flushPreferencesCache()
+        usleep(200_000)
+
+        let displayServices = [
+            "com.apple.backboard.hid.services",
+            "com.apple.backboard.hid-services.xpc",
+            "com.apple.backboard.display.services",
+            "com.apple.iohideventsystem",
+            "com.apple.backboard.TouchDeliveryPolicyServer"
+        ]
+        for service in displayServices {
+            crashService(service)
         }
+        usleep(400_000)
+
+        killProcess("SpringBoard", signal: "-9")
+    }
+
+    static func flushPreferencesCache() {
+        let services = [
+            "com.apple.cfprefsd.daemon",
+            "com.apple.cfprefsd.agent",
+            "com.apple.cfprefsd.xpc.daemon",
+            "com.apple.cfprefsd.xpc.agent"
+        ]
+        for service in services {
+            crashService(service)
+        }
+
+        killProcess("cfprefsd", signal: "-9")
+        usleep(800_000)
+    }
+
+    // MARK: - CFPreferences
+
+    @discardableResult
+    private static func updatePreferencesCache(width: Int?, height: Int?) -> Bool {
+        let widthValue: CFPropertyList? = width.map { NSNumber(value: $0) }
+        let heightValue: CFPropertyList? = height.map { NSNumber(value: $0) }
+
+        CFPreferencesSetValue(widthKey as CFString, widthValue, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        CFPreferencesSetValue(heightKey as CFString, heightValue, domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+
+        return CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+
+    // MARK: - File access
+
+    private func withPreferencesAccess<T>(requireWritable: Bool, _ body: (String) throws -> T) throws -> T {
+        // Jailbreak / Root mode: write directly to Preferences like ResSet16,
+        // without the hotd0g engine.
+        if Self.isJailbreakMode {
+            let fm = FileManager.default
+            if !fm.fileExists(atPath: Self.prefsDirectory) {
+                do {
+                    try fm.createDirectory(atPath: Self.prefsDirectory, withIntermediateDirectories: true)
+                } catch {
+                    throw ResolutionManagerError.ioFailed(Self.prefsDirectory, error.localizedDescription)
+                }
+            }
+            if requireWritable {
+                let probe = (Self.prefsDirectory as NSString).appendingPathComponent(".sk_resolution_probe")
+                try? fm.removeItem(atPath: probe)
+                guard fm.createFile(atPath: probe, contents: Data()) else {
+                    throw ResolutionManagerError.ioFailed(Self.prefsDirectory, "Jailbreak/Root: нет прав на запись в Preferences")
+                }
+                try? fm.removeItem(atPath: probe)
+            }
+            return try body(Self.prefsDirectory)
+        }
+
+        guard Hotd0gEngine.isStarted else {
+            throw ResolutionManagerError.engineNotStarted
+        }
+        return try Hotd0gEngine.withAccess(
+            path: Self.prefsDirectory,
+            createDir: true,
+            requireWritable: requireWritable
+        ) { accessibleDir in
+            try body(accessibleDir)
+        }
+    }
+
+    private func readSize(at path: String) throws -> ResolutionSize? {
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
         guard let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
-              let dict = object as? [String: Any] else {
-            throw ResolutionManagerError.invalidPlist(path)
+              let dict = object as? [String: Any],
+              let width = (dict[Self.widthKey] as? NSNumber)?.intValue,
+              let height = (dict[Self.heightKey] as? NSNumber)?.intValue else {
+            return nil
         }
-        return dict
+        return ResolutionSize(width: width, height: height)
+    }
+
+    // MARK: - System services
+
+    private static func crashService(_ name: String) {
+        guard let serviceName = strdup(name) else { return }
+        defer { free(serviceName) }
+        xpc_crasher(serviceName)
+    }
+
+    private static func killProcess(_ name: String, signal: String) {
+        let fm = FileManager.default
+        let searchPaths = ["/usr/bin/killall", "/bin/killall", "/var/jb/usr/bin/killall"]
+        guard let executable = searchPaths.first(where: { fm.isExecutableFile(atPath: $0) }) else { return }
+
+        var pid: pid_t = 0
+        let args: [UnsafeMutablePointer<CChar>?] = [
+            strdup("killall"),
+            strdup(signal),
+            strdup(name),
+            nil
+        ]
+        defer {
+            for arg in args where arg != nil { free(arg) }
+        }
+
+        guard posix_spawn(&pid, executable, nil, nil, args, environ) == 0 else { return }
+        var status: Int32 = 0
+        while waitpid(pid, &status, 0) < 0 {
+            if errno != EINTR { break }
+        }
+    }
+
+    private static func log(_ message: String) {
+        DispatchQueue.main.async {
+            globallogger.log("[Разрешение] \(message)")
+        }
     }
 }

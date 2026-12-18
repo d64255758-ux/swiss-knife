@@ -44,11 +44,6 @@ struct TweaksView: View {
 
     private var customizationModulesSection: some View {
         Section {
-            if supports(.resolution) {
-                NavigationLink(destination: ResolutionView(mgr: mgr)) {
-                    tweakRow(title: "Настройка разрешения", subtitle: "Пресеты дисплеев и ручной ввод ширины и высоты", iconName: "rectangle.dashed", color: .teal)
-                }
-            }
             if supports(.passcode) {
                 NavigationLink(destination: PasscodeView(mgr: mgr)) {
                     tweakRow(title: "Темы код-пароля", subtitle: "Инструкция: замена кнопок набора и калибровка сетки", iconName: "circle.grid.3x3.fill", color: .blue)
@@ -57,6 +52,16 @@ struct TweaksView: View {
             if supports(.wallpapers) || selectedExploit == .darkSword {
                 NavigationLink(destination: PosterView(mgr: mgr)) {
                     tweakRow(title: "Обои и постеры (PosterBoard)", subtitle: "Инструкция: установка пакетов и сброс экранов", iconName: "photo.stack.fill", color: .purple)
+                }
+            }
+            if supports(.resolution) {
+                NavigationLink(destination: ResolutionView(mgr: mgr)) {
+                    tweakRow(
+                        title: selectedExploit == .jailbreak ? "Кастомное разрешение" : "Настройка разрешения",
+                        subtitle: "Пресеты дисплеев и ручной ввод ширины и высоты",
+                        iconName: "rectangle.dashed",
+                        color: .teal
+                    )
                 }
             }
             if supports(.fonts) {
