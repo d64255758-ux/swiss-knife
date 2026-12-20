@@ -58,7 +58,13 @@ That's it — automation takes over from here.
 2. **Automatic beta** — the `Beta Build` workflow automatically merges **all open, non-draft Pull Requests** (oldest first) **and every fork that has new commits** into a temporary `beta` branch:
    - PRs that merge cleanly are combined into one build.
    - **You don't even have to open a PR:** if your fork's default branch (`main`) has commits that are not in the upstream `main` yet, your fork is detected automatically and merged into the beta too. Forks are rescanned every 30 minutes, and on every push to `main` / PR update.
+   - **Every new/changed contribution is compiled individually first** (in parallel). Only the ones that compile are merged into the combined beta.
    - PRs or forks with merge conflicts are skipped and listed in the release notes.
+   - The release notes are generated automatically and contain:
+     - **What changed since the latest stable release** — commit list, diff stats and a compare link (e.g. `v1.2...beta`);
+     - **✅ Included in this beta** — nicknames of forks/PRs that compiled and were merged;
+     - **❌ Did not compile (excluded)** — nicknames of forks/PRs whose individual build failed, with short compiler error lines;
+     - **⚠️ Skipped** — contributions skipped because of merge conflicts or fetch errors.
    - The combined IPA is built and published as a **Pre-release** on the [Releases page](https://github.com/werpon2k16/swiss-knife/releases) with the title `Beta build #N — community PRs & forks`.
    - The beta pre-release is always at the **top** of the Releases page and is clearly marked **Pre-release**. The stable release keeps the **Latest** badge.
    - Only one beta release is kept at a time; the previous one is deleted automatically. If nothing changed since the last beta, no duplicate build is made.
@@ -69,7 +75,7 @@ That's it — automation takes over from here.
 
 - Only the fork's **default branch** is scanned. If your work is not ready, keep it on a separate branch or keep a **Draft** PR open — then it won't be auto-merged into the beta.
 - Rebase or merge upstream `main` into your fork regularly to avoid conflicts. A fork that conflicts with `main` or another contribution is skipped (and listed in the release notes).
-- If your fork does not compile, the beta build fails and no beta release is published until it is fixed.
+- If your fork does not compile, it is excluded from the combined beta and listed under **❌ Did not compile** in the release notes (with a short error snippet); the rest of the contributions are still published.
 - A fork is included even without a PR, so make sure your `main` only contains changes you want to share.
 
 ### Opting out of the beta
