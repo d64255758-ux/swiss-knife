@@ -79,10 +79,7 @@ struct PasscodeFrostedElasticCapsuleButton<LabelContent: View>: View {
 
     @State var isPressed: Bool = false
     @State var dragOffset: CGSize = .zero
-    final class SelectionHapticHolder {
-        let generator = UISelectionFeedbackGenerator()
-    }
-    @State var selectionHapticHolder = SelectionHapticHolder()
+    @State var selectionHapticGenerator = UISelectionFeedbackGenerator()
 
     var physics: (scaleX: CGFloat, scaleY: CGFloat, anchor: UnitPoint, offset: CGSize) {
         guard isPressed && !isDisabled else {
@@ -167,7 +164,7 @@ struct PasscodeFrostedElasticCapsuleButton<LabelContent: View>: View {
                     if !isPressed {
                         isPressed = true
                         isParentScrollLocked = true
-                        selectionHapticHolder.generator.selectionChanged()
+                        selectionHapticGenerator.selectionChanged()
                     }
                     dragOffset = value.translation
                 }
