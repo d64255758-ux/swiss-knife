@@ -1,0 +1,197 @@
+name: Beta Build
+
+# Automatically combines all open Pull Requests into one "beta" build and
+# publishes it as a Pre-release (never as "Latest").
+#
+# Security model:
+#   - `prepare` only runs git/gh commands from the trusted main branch workflow.
+#   - `build` runs PR code with a read-only token and no secrets.
+#   - `publish` only attaches the built IPA to a GitHub pre-release.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, closed]
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'
+
+concurrency:
+  group: beta-build
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    name: Merge open PRs into beta branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      has_changes: ${{ steps.merge.outputs.has_changes }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge open PRs into beta branch
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B beta origin/main
+
+          notes="beta-notes.md"
+          {
+            echo "## 🧪 Community Beta Build"
+            echo
+            echo "This **pre-release** was built automatically from \`main\` plus all open Pull Requests that merged cleanly. It is **not** the latest stable release."
+            echo
+            echo "### Included Pull Requests"
+          } > "$notes"
+
+          merged=0
+          skipped=0
+
+          # Oldest PRs first. Drafts and PRs labeled "skip-beta" are ignored.
+          prs=$(gh pr list --base main --state open --limit 100 \
+            --json number,title,author,isDraft,labels \
+            --jq 'map(select(.isDraft == false and ((.labels | map(.name) | index("skip-beta")) | not))) | sort_by(.number) | .[] | [.number, (.title | gsub("[\t\n\r]"; " ")), .author.login] | @tsv')
+
+          while IFS=$'\t' read -r num title author; do
+            [ -z "${num:-}" ] && continue
+            if git fetch origin "pull/${num}/head:pr-${num}" 2>/dev/null \
+              && git merge --no-edit -m "Merge PR #${num}: ${title}" "pr-${num}" >/dev/null 2>&1; then
+              echo "- ✅ #${num} — ${title} (@${author})" >> "$notes"
+              merged=$((merged + 1))
+            else
+              git merge --abort >/dev/null 2>&1 || true
+              echo "- ⚠️ #${num} — ${title} (@${author}) — *merge conflict, skipped*" >> "$notes"
+              skipped=$((skipped + 1))
+            fi
+          done <<< "$prs"
+
+          if [ "$merged" -eq 0 ]; then
+            echo "No mergeable open PRs; no new beta build was published." >> "$notes"
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "merged=0" >> "$GITHUB_OUTPUT"
+            echo "skipped=${skipped}" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo
+              echo "### Summary"
+              echo
+              echo "- Merged Pull Requests: **${merged}**"
+              echo "- Skipped (merge conflicts): **${skipped}**"
+              echo
+              echo "> ⚠️ Beta builds contain untrusted, automatically combined community changes. Test on a spare device and report issues."
+              echo "> The stable release keeps the **Latest** badge on the [Releases page](https://github.com/${GH_REPO}/releases)."
+            } >> "$notes"
+            git push --force origin beta
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "merged=${merged}" >> "$GITHUB_OUTPUT"
+            echo "skipped=${skipped}" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "### Beta merge result" >> "$GITHUB_STEP_SUMMARY"
+          cat "$notes" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload beta notes
+        if: steps.merge.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: beta-notes
+          path: beta-notes.md
+          retention-days: 7
+
+  build:
+    name: Build combined beta IPA
+    needs: prepare
+    if: needs.prepare.outputs.has_changes == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout beta branch
+        uses: actions/checkout@v7
+        with:
+          ref: beta
+          persist-credentials: false
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build IPA
+        run: |
+          chmod +x build_swissknife_ipa.sh
+          ./build_swissknife_ipa.sh
+
+      - name: Upload beta IPA artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: SwissKnife-beta-ipa
+          path: SwissKnife.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish beta pre-release
+    needs: [prepare, build]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download beta notes
+        if: needs.prepare.outputs.has_changes == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: beta-notes
+
+      - name: Download beta IPA
+        if: needs.prepare.outputs.has_changes == 'true' && needs.build.result == 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: SwissKnife-beta-ipa
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HAS_CHANGES: ${{ needs.prepare.outputs.has_changes }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          set -euo pipefail
+
+          # Delete previous beta pre-releases so only the newest beta stays at the
+          # top of the Releases page. Stable releases are never touched.
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease and (.tagName | startswith("beta-"))) | .tagName' |
+          while read -r old; do
+            [ -z "$old" ] && continue
+            echo "Deleting old beta release: $old"
+            gh release delete "$old" --yes --cleanup-tag || true
+          done
+
+          if [ "$HAS_CHANGES" != "true" ] || [ "$BUILD_RESULT" != "success" ]; then
+            echo "No new beta release (has_changes=$HAS_CHANGES, build=$BUILD_RESULT)."
+            exit 0
+          fi
+
+          TAG="beta-${GITHUB_RUN_NUMBER}"
+          cp SwissKnife.ipa SwissKnife-beta.ipa
+          gh release create "$TAG" "SwissKnife-beta.ipa#SwissKnife-beta.ipa" \
+            --prerelease \
+            --latest=false \
+            --title "Beta build #${GITHUB_RUN_NUMBER} — community PRs" \
+            --notes-file beta-notes.md

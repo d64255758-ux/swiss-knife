@@ -20,6 +20,9 @@
   <a href="https://github.com/werpon2k16/swiss-knife/actions/workflows/build.yml">
     <img src="https://github.com/werpon2k16/swiss-knife/actions/workflows/build.yml/badge.svg" alt="Build IPA">
   </a>
+  <a href="https://github.com/werpon2k16/swiss-knife/actions/workflows/beta.yml">
+    <img src="https://github.com/werpon2k16/swiss-knife/actions/workflows/beta.yml/badge.svg" alt="Beta Build">
+  </a>
   <a href="CONTRIBUTING.md">
     <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome">
   </a>
@@ -151,8 +154,10 @@ chmod +x build_swissknife_ipa.sh
 ```
 
 - **Every push / PR is built automatically** by the `Build IPA` GitHub Actions workflow, and the unsigned IPA is available as a downloadable artifact.
+- **Automatic community beta:** the `Beta Build` workflow merges all open non-draft PRs into one `beta` branch, builds it and publishes a **Pre-release** at the top of the [Releases page](https://github.com/werpon2k16/swiss-knife/releases) (clearly marked *Pre-release* — the stable release keeps the **Latest** badge). Previous betas are cleaned up automatically.
 - Tagged releases (`v*`) are built and published automatically by the `Release IPA` workflow.
-- See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full guide, and use GitHub Issues / Discussions for bugs and ideas.
+- See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the full guide (and [`TUTORIAL_RU.md`](TUTORIAL_RU.md) на русском), and use GitHub Issues / Discussions for bugs and ideas.
+- Keep your PR as a **Draft** or add the `skip-beta` label to keep it out of the combined beta build.
 - Please read the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) before participating.
 
 ---

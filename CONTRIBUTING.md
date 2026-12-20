@@ -1,36 +1,91 @@
 # Contributing to Swiss Knife
 
-Thanks for wanting to improve Swiss Knife! The project is fully open: **fork it, change it, build your own IPA, and share your improvements back through a Pull Request.**
+Thanks for wanting to improve Swiss Knife! The project is fully open: **fork it, change it, build your own IPA, and share your improvements back through a Pull Request.** You do not need write access to this repository — everything is done from your own fork.
 
-## Quick start
+> 🇷🇺 Краткий туториал на русском: [`TUTORIAL_RU.md`](TUTORIAL_RU.md)
 
-1. **Fork** the repository (button in the top-right corner).
-2. Clone your fork:
+## Step-by-step: how to submit your changes
 
-   ```bash
-   git clone https://github.com/<your-username>/swiss-knife.git
-   cd swiss-knife
-   ```
+### 1. Fork the repository
 
-3. Create a branch with a clear name:
+Open [github.com/werpon2k16/swiss-knife](https://github.com/werpon2k16/swiss-knife) and press **Fork** (top-right corner). This creates your personal copy: `https://github.com/<your-username>/swiss-knife`.
 
-   ```bash
-   git checkout -b feature/my-new-feature
-   ```
+### 2. Clone your fork
 
-4. Make your changes, build and test them locally.
-5. Commit, push to your fork and open a **Pull Request** against `main`.
+```bash
+git clone https://github.com/<your-username>/swiss-knife.git
+cd swiss-knife
+```
 
-## Building your own IPA
+### 3. Create a branch with a clear name
 
-Requirements: macOS with Xcode, command line tools installed.
+```bash
+git checkout -b feature/my-new-feature
+```
+
+### 4. Make your changes
+
+Edit the code, add new strings to `Swiss Knife/Resources/Localizable.xcstrings`, and test your changes. Build the IPA locally to make sure everything compiles:
 
 ```bash
 chmod +x build_swissknife_ipa.sh
 ./build_swissknife_ipa.sh
+# → SwissKnife.ipa
 ```
 
-The unsigned IPA is produced at `SwissKnife.ipa`. You can also use the **Build IPA** GitHub Actions workflow: every push and pull request builds an unsigned IPA artifact automatically.
+Requirements: macOS with Xcode and command line tools installed.
+
+### 5. Commit and push to your fork
+
+```bash
+git add .
+git commit -m "Add my new feature"
+git push origin feature/my-new-feature
+```
+
+### 6. Open a Pull Request
+
+1. Go to your fork on GitHub — you will see a **Compare & pull request** banner.
+2. Make sure the base repository is `werpon2k16/swiss-knife` and the base branch is `main`.
+3. Describe **what** you changed, **why**, and **how to test** it.
+4. Press **Create pull request**.
+
+That's it — automation takes over from here.
+
+## What happens after you open a PR
+
+1. **Individual build** — the `Build IPA` workflow builds your PR and uploads an unsigned IPA as an Actions artifact (Actions → Build IPA → latest run → Artifacts).
+2. **Automatic beta** — the `Beta Build` workflow automatically merges **all open, non-draft Pull Requests** (oldest first) into a temporary `beta` branch:
+   - PRs that merge cleanly are combined into one build.
+   - PRs with merge conflicts are skipped and listed in the release notes.
+   - The combined IPA is built and published as a **Pre-release** on the [Releases page](https://github.com/werpon2k16/swiss-knife/releases) with the title `Beta build #N — community PRs`.
+   - The beta pre-release is always at the **top** of the Releases page and is clearly marked **Pre-release**. The stable release keeps the **Latest** badge.
+   - Only one beta release is kept at a time; the previous one is deleted automatically.
+3. **Review and polish** — the maintainer downloads the beta, tests it, and takes the best changes into `main` (polishing or dropping anything unnecessary). Merged/closed PRs disappear from the next beta build automatically.
+4. **Release** — when `main` is ready, a stable release is published with a `v*` tag via the `Release IPA` workflow.
+
+### Opting out of the beta
+
+- Keep your PR as a **Draft** while it is work-in-progress.
+- Add the **`skip-beta`** label to your PR if you don't want it included in the combined beta build.
+
+### Notes
+
+- The `beta` branch is force-pushed on every run — **never open PRs against `beta` or commit to it directly**. Always target `main`.
+- A beta build contains untrusted, automatically combined changes. Test it on a spare device.
+- Beta builds are unsigned, just like the regular CI artifacts.
+
+## For maintainers: promoting beta changes
+
+```bash
+git fetch origin
+git checkout -b polish origin/beta
+# review, polish, remove unnecessary parts
+git push origin polish
+# open a PR into main or merge directly when ready
+```
+
+After merging to `main`, the `Beta Build` workflow re-runs and removes the merged PRs from the beta build.
 
 ## What we welcome
 
