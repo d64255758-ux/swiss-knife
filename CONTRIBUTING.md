@@ -55,19 +55,28 @@ That's it — automation takes over from here.
 ## What happens after you open a PR
 
 1. **Individual build** — the `Build IPA` workflow builds your PR and uploads an unsigned IPA as an Actions artifact (Actions → Build IPA → latest run → Artifacts).
-2. **Automatic beta** — the `Beta Build` workflow automatically merges **all open, non-draft Pull Requests** (oldest first) into a temporary `beta` branch:
+2. **Automatic beta** — the `Beta Build` workflow automatically merges **all open, non-draft Pull Requests** (oldest first) **and every fork that has new commits** into a temporary `beta` branch:
    - PRs that merge cleanly are combined into one build.
-   - PRs with merge conflicts are skipped and listed in the release notes.
-   - The combined IPA is built and published as a **Pre-release** on the [Releases page](https://github.com/werpon2k16/swiss-knife/releases) with the title `Beta build #N — community PRs`.
+   - **You don't even have to open a PR:** if your fork's default branch (`main`) has commits that are not in the upstream `main` yet, your fork is detected automatically and merged into the beta too. Forks are rescanned every 30 minutes, and on every push to `main` / PR update.
+   - PRs or forks with merge conflicts are skipped and listed in the release notes.
+   - The combined IPA is built and published as a **Pre-release** on the [Releases page](https://github.com/werpon2k16/swiss-knife/releases) with the title `Beta build #N — community PRs & forks`.
    - The beta pre-release is always at the **top** of the Releases page and is clearly marked **Pre-release**. The stable release keeps the **Latest** badge.
-   - Only one beta release is kept at a time; the previous one is deleted automatically.
-3. **Review and polish** — the maintainer downloads the beta, tests it, and takes the best changes into `main` (polishing or dropping anything unnecessary). Merged/closed PRs disappear from the next beta build automatically.
+   - Only one beta release is kept at a time; the previous one is deleted automatically. If nothing changed since the last beta, no duplicate build is made.
+3. **Review and polish** — the maintainer downloads the beta, tests it, and takes the best changes into `main` (polishing or dropping anything unnecessary). Merged/closed PRs and forks without new commits disappear from the next beta build automatically.
 4. **Release** — when `main` is ready, a stable release is published with a `v*` tag via the `Release IPA` workflow.
+
+### Tips for forks (without a PR)
+
+- Only the fork's **default branch** is scanned. If your work is not ready, keep it on a separate branch or keep a **Draft** PR open — then it won't be auto-merged into the beta.
+- Rebase or merge upstream `main` into your fork regularly to avoid conflicts. A fork that conflicts with `main` or another contribution is skipped (and listed in the release notes).
+- If your fork does not compile, the beta build fails and no beta release is published until it is fixed.
+- A fork is included even without a PR, so make sure your `main` only contains changes you want to share.
 
 ### Opting out of the beta
 
 - Keep your PR as a **Draft** while it is work-in-progress.
-- Add the **`skip-beta`** label to your PR if you don't want it included in the combined beta build.
+- Add the **`skip-beta`** label to your PR if you don't want it included in the combined beta build. A `skip-beta` PR from a fork's default branch also excludes that fork from the automatic fork scan.
+- Without a PR: keep changes off your fork's default branch.
 
 ### Notes
 

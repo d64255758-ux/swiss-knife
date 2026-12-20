@@ -1,11 +1,12 @@
 name: Beta Build
 
-# Automatically combines all open Pull Requests into one "beta" build and
-# publishes it as a Pre-release (never as "Latest").
+# Automatically combines all open Pull Requests AND all forks that have new
+# commits into one "beta" build and publishes it as a Pre-release
+# (never as "Latest").
 #
 # Security model:
 #   - `prepare` only runs git/gh commands from the trusted main branch workflow.
-#   - `build` runs PR code with a read-only token and no secrets.
+#   - `build` runs community code with a read-only token and no secrets.
 #   - `publish` only attaches the built IPA to a GitHub pre-release.
 
 on:
@@ -15,7 +16,8 @@ on:
     types: [completed]
   workflow_dispatch:
   schedule:
-    - cron: '0 */6 * * *'
+    # Pick up new commits pushed to forks even if no Pull Request was opened.
+    - cron: '*/30 * * * *'
 
 concurrency:
   group: beta-build
@@ -23,13 +25,14 @@ concurrency:
 
 jobs:
   prepare:
-    name: Merge open PRs into beta branch
+    name: Merge open PRs and forks into beta branch
     runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: read
     outputs:
       has_changes: ${{ steps.merge.outputs.has_changes }}
+      cleanup: ${{ steps.merge.outputs.cleanup }}
       skip: ${{ steps.guard.outputs.skip }}
     steps:
       - name: Skip if another Build IPA run is still active
@@ -55,7 +58,7 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Merge open PRs into beta branch
+      - name: Merge open PRs and forks into beta branch
         if: steps.guard.outputs.skip != 'true'
         id: merge
         env:
@@ -68,63 +71,131 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B beta origin/main
 
-          notes="beta-notes.md"
-          {
-            echo "## 🧪 Community Beta Build"
-            echo
-            echo "This **pre-release** was built automatically from \`main\` plus all open Pull Requests that merged cleanly. It is **not** the latest stable release."
-            echo
-            echo "### Included Pull Requests"
-          } > "$notes"
-
+          pr_included=""
+          pr_skipped=""
+          fork_included=""
+          fork_skipped=""
           merged=0
-          skipped=0
+          pr_keys=""
 
-          # Oldest PRs first. Drafts and PRs labeled "skip-beta" are ignored.
+          # ---- 1. Open Pull Requests (oldest first) --------------------------
+          # All open PRs are recorded first so a draft / "skip-beta" PR from a
+          # fork's default branch also keeps that fork out of the automatic scan.
           prs=$(gh pr list --base main --state open --limit 100 \
-            --json number,title,author,isDraft,labels \
-            --jq 'map(select(.isDraft == false and ((.labels | map(.name) | index("skip-beta")) | not))) | sort_by(.number) | .[] | [.number, (.title | gsub("[\t\n\r]"; " ")), .author.login] | @tsv')
+            --json number,title,author,isDraft,labels,headRepositoryOwner,headRefName \
+            --jq 'sort_by(.number) | .[] | [.number, (.title | gsub("[\t\n\r]"; " ")), .author.login, (.headRepositoryOwner.login // ""), (.headRefName // ""), (if (.isDraft == false and ((.labels | map(.name) | index("skip-beta")) | not)) then "1" else "0" end)] | @tsv')
 
-          while IFS=$'\t' read -r num title author; do
+          while IFS=$'\t' read -r num title author owner headref eligible; do
             [ -z "${num:-}" ] && continue
+            pr_keys="${pr_keys}${owner}/${headref}"$'\n'
+            [ "$eligible" = "1" ] || continue
+            before=$(git rev-parse HEAD)
             if git fetch origin "pull/${num}/head:pr-${num}" 2>/dev/null \
               && git merge --no-edit -m "Merge PR #${num}: ${title}" "pr-${num}" >/dev/null 2>&1; then
-              echo "- ✅ #${num} — ${title} (@${author})" >> "$notes"
-              merged=$((merged + 1))
+              if [ "$(git rev-parse HEAD)" != "$before" ]; then
+                pr_included="${pr_included}- ✅ #${num} — ${title} (@${author})"$'\n'
+                merged=$((merged + 1))
+              fi
             else
               git merge --abort >/dev/null 2>&1 || true
-              echo "- ⚠️ #${num} — ${title} (@${author}) — *merge conflict, skipped*" >> "$notes"
-              skipped=$((skipped + 1))
+              pr_skipped="${pr_skipped}- ⚠️ #${num} — ${title} (@${author}) — *merge conflict, skipped*"$'\n'
             fi
           done <<< "$prs"
 
+          # ---- 2. Forks with new commits (no PR required) --------------------
+          forks=$(gh api "repos/${GH_REPO}/forks?sort=newest&per_page=100" --paginate \
+            --jq '.[] | [.full_name, .owner.login, .default_branch] | @tsv')
+
+          while IFS=$'\t' read -r full owner branch; do
+            [ -z "${full:-}" ] && continue
+            # Already included through an open PR from the same fork branch.
+            if printf '%s' "$pr_keys" | grep -qxF "${owner}/${branch}"; then
+              continue
+            fi
+            if ! git fetch --no-tags "https://github.com/${full}.git" \
+              "${branch}:refs/remotes/forks/${owner}" >/dev/null 2>&1; then
+              fork_skipped="${fork_skipped}- ⚠️ @${owner} — ${full} — *could not fetch fork*"$'\n'
+              continue
+            fi
+            ahead=$(git rev-list --count "origin/main..refs/remotes/forks/${owner}")
+            if [ "$ahead" -eq 0 ]; then
+              continue
+            fi
+            before=$(git rev-parse HEAD)
+            if git merge --no-edit -m "Merge fork ${full} (${branch})" \
+              "refs/remotes/forks/${owner}" >/dev/null 2>&1; then
+              if [ "$(git rev-parse HEAD)" != "$before" ]; then
+                fork_included="${fork_included}- ✅ @${owner} — ${full} (${branch}, ${ahead} new commit(s))"$'\n'
+                merged=$((merged + 1))
+              fi
+            else
+              git merge --abort >/dev/null 2>&1 || true
+              fork_skipped="${fork_skipped}- ⚠️ @${owner} — ${full} (${branch}, ${ahead} commit(s)) — *merge conflict, skipped*"$'\n'
+            fi
+          done <<< "$forks"
+
+          # ---- 3. Compose notes and decide whether anything changed ----------
+          notes="beta-notes.md"
+          has_changes=false
+          cleanup=false
+
           if [ "$merged" -eq 0 ]; then
-            echo "No mergeable open PRs; no new beta build was published." >> "$notes"
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            echo "merged=0" >> "$GITHUB_OUTPUT"
-            echo "skipped=${skipped}" >> "$GITHUB_OUTPUT"
+            cleanup=true
           else
-            {
+            # Compare the merged tree with the existing beta branch.
+            git fetch origin +beta:refs/remotes/origin/beta >/dev/null 2>&1 || true
+            new_tree=$(git rev-parse 'HEAD^{tree}')
+            old_tree=$(git rev-parse 'refs/remotes/origin/beta^{tree}' 2>/dev/null || true)
+            beta_exists=$(gh release list --limit 100 --json tagName,isPrerelease \
+              --jq '[.[] | select(.isPrerelease and (.tagName | startswith("beta-")))] | length')
+            if [ -n "$old_tree" ] && [ "$old_tree" = "$new_tree" ] && [ "$beta_exists" -gt 0 ]; then
+              echo "Beta content is unchanged since the last published beta build."
+            else
+              git push --force origin beta
+              has_changes=true
+            fi
+          fi
+
+          {
+            echo "## 🧪 Community Beta Build"
+            echo
+            echo "This **pre-release** was built automatically from \`main\` plus open Pull Requests and forks with new commits that merged cleanly. It is **not** the latest stable release."
+            echo
+            echo "### Pull Requests"
+            if [ -n "$pr_included" ]; then printf '%s' "$pr_included"; else echo "_No mergeable open PRs._"; fi
+            if [ -n "$pr_skipped" ]; then
               echo
-              echo "### Summary"
+              echo "#### Skipped PRs"
+              printf '%s' "$pr_skipped"
+            fi
+            echo
+            echo "### Forks with new commits"
+            if [ -n "$fork_included" ]; then printf '%s' "$fork_included"; else echo "_No forks with new commits._"; fi
+            if [ -n "$fork_skipped" ]; then
               echo
-              echo "- Merged Pull Requests: **${merged}**"
-              echo "- Skipped (merge conflicts): **${skipped}**"
-              echo
+              echo "#### Skipped forks"
+              printf '%s' "$fork_skipped"
+            fi
+            echo
+            if [ "$merged" -eq 0 ]; then
+              echo "No mergeable open PRs or forks; the old beta release was removed."
+            elif [ "$has_changes" = "true" ]; then
               echo "> ⚠️ Beta builds contain untrusted, automatically combined community changes. Test on a spare device and report issues."
               echo "> The stable release keeps the **Latest** badge on the [Releases page](https://github.com/${GH_REPO}/releases)."
-            } >> "$notes"
-            git push --force origin beta
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-            echo "merged=${merged}" >> "$GITHUB_OUTPUT"
-            echo "skipped=${skipped}" >> "$GITHUB_OUTPUT"
-          fi
+            else
+              echo "_Content is unchanged since the previous beta build; the existing beta release was kept._"
+            fi
+          } > "$notes"
+
+          echo "has_changes=${has_changes}" >> "$GITHUB_OUTPUT"
+          echo "cleanup=${cleanup}" >> "$GITHUB_OUTPUT"
+          echo "merged=${merged}" >> "$GITHUB_OUTPUT"
 
           echo "### Beta merge result" >> "$GITHUB_STEP_SUMMARY"
           cat "$notes" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload beta notes
-        if: steps.merge.outputs.has_changes == 'true'
+        if: steps.guard.outputs.skip != 'true' && steps.merge.outputs.has_changes == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: beta-notes
@@ -187,22 +258,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           HAS_CHANGES: ${{ needs.prepare.outputs.has_changes }}
+          CLEANUP: ${{ needs.prepare.outputs.cleanup }}
           BUILD_RESULT: ${{ needs.build.result }}
         run: |
           set -euo pipefail
 
-          # Delete previous beta pre-releases so only the newest beta stays at the
-          # top of the Releases page. Stable releases are never touched.
-          gh release list --limit 100 --json tagName,isPrerelease \
-            --jq '.[] | select(.isPrerelease and (.tagName | startswith("beta-"))) | .tagName' |
-          while read -r old; do
-            [ -z "$old" ] && continue
-            echo "Deleting old beta release: $old"
-            gh release delete "$old" --yes --cleanup-tag || true
-          done
+          delete_old_betas() {
+            # Delete previous beta pre-releases so only the newest beta stays at
+            # the top of the Releases page. Stable releases are never touched.
+            gh release list --limit 100 --json tagName,isPrerelease \
+              --jq '.[] | select(.isPrerelease and (.tagName | startswith("beta-"))) | .tagName' |
+            while read -r old; do
+              [ -z "$old" ] && continue
+              echo "Deleting old beta release: $old"
+              gh release delete "$old" --yes --cleanup-tag || true
+            done
+          }
 
-          if [ "$HAS_CHANGES" != "true" ] || [ "$BUILD_RESULT" != "success" ]; then
-            echo "No new beta release (has_changes=$HAS_CHANGES, build=$BUILD_RESULT)."
+          if [ "$HAS_CHANGES" != "true" ]; then
+            if [ "$CLEANUP" = "true" ]; then
+              delete_old_betas
+              echo "No mergeable PRs/forks left; old beta releases removed."
+            else
+              echo "Beta is up to date; keeping the existing beta release."
+            fi
+            exit 0
+          fi
+
+          delete_old_betas
+
+          if [ "$BUILD_RESULT" != "success" ]; then
+            echo "Beta build failed; no new beta release was published."
             exit 0
           fi
 
@@ -211,5 +297,5 @@ jobs:
           gh release create "$TAG" "SwissKnife-beta.ipa#SwissKnife-beta.ipa" \
             --prerelease \
             --latest=false \
-            --title "Beta build #${GITHUB_RUN_NUMBER} — community PRs" \
+            --title "Beta build #${GITHUB_RUN_NUMBER} — community PRs & forks" \
             --notes-file beta-notes.md
