@@ -1,0 +1,36 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build IPA
+        run: |
+          chmod +x build_swissknife_ipa.sh
+          ./build_swissknife_ipa.sh
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwissKnife-unsigned-ipa
+          path: SwissKnife.ipa
+          if-no-files-found: error
+          retention-days: 14
