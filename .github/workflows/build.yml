@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   workflow_dispatch:
 
 permissions:
@@ -12,6 +13,7 @@ permissions:
 jobs:
   build:
     name: Build unsigned IPA
+    if: github.event.action != 'closed'
     runs-on: macos-latest
     timeout-minutes: 45
 
