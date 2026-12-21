@@ -202,7 +202,9 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      max-parallel: 4
+      # Run macOS verifications one at a time: parallel macOS jobs can sit in
+      # the runner queue and get cancelled before they even start.
+      max-parallel: 1
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - name: Checkout main
@@ -332,7 +334,7 @@ jobs:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
           python3 - <<'PY'
-          import glob, json, os, subprocess
+          import glob, json, os, shutil, subprocess
 
           repo = os.environ["GH_REPO"]
 
@@ -375,15 +377,15 @@ jobs:
                                   check=True, text=True, capture_output=True).stdout.strip()
           run(["git", "push", "--force", "origin", f"{commit}:refs/heads/beta-state"], check=False)
 
-          passing, failed = [], []
+          passing, failed, inconclusive = [], [], []
           for c in candidates:
               k = known.get(c["key"])
               if k and k.get("sha") == c["sha"] and k.get("base") == base and k.get("status") == "pass":
                   passing.append(c)
-              elif k and k.get("sha") == c["sha"] and k.get("base") == base:
+              elif k and k.get("sha") == c["sha"] and k.get("base") == base and k.get("status") == "fail":
                   failed.append({**c, "errors": k.get("errors", [])})
               else:
-                  failed.append({**c, "errors": ["verification result missing"]})
+                  inconclusive.append(c)
 
           run(["git", "checkout", "-B", "beta", "origin/main"])
 
@@ -414,10 +416,22 @@ jobs:
               if run(["git", "rev-parse", "HEAD"]).stdout.strip() != before:
                   included.append(c)
 
+          # Never let community contributions change repository automation
+          # (and GITHUB_TOKEN is not allowed to push workflow file changes).
+          shutil.rmtree(".github", ignore_errors=True)
+          run(["git", "rm", "-r", "--cached", "--ignore-unmatch", ".github"], check=False)
+          run(["git", "checkout", "origin/main", "--", ".github"], check=False)
+          if run(["git", "diff", "--cached", "--quiet"], check=False).returncode != 0:
+              run(["git", "commit", "-m", "Keep repository automation from main"], check=False)
+
           has_changes = False
           cleanup = False
-          if not included:
+          if not candidates:
               cleanup = True
+          elif not included:
+              # Contributions exist, but none could be verified/merged right now.
+              # Keep the previous beta release instead of deleting it.
+              pass
           else:
               run(["git", "fetch", "origin", "+beta:refs/remotes/origin/beta"], check=False)
               new_tree = run(["git", "rev-parse", "HEAD^{tree}"]).stdout.strip()
@@ -506,11 +520,22 @@ jobs:
               notes.append("_None._")
           notes.append("")
 
+          notes.append("## ⏳ Verification interrupted (will retry automatically)")
+          notes.append("")
+          if inconclusive:
+              for c in inconclusive:
+                  notes.append(f"- {label_with_meta(c)}")
+          else:
+              notes.append("_None._")
+          notes.append("")
+
           if has_changes:
               notes.append("> ⚠️ Beta builds contain untrusted, automatically combined community changes. Test on a spare device and report issues.")
               notes.append(f"> The stable release keeps the **Latest** badge on the [Releases page](https://github.com/{repo}/releases).")
           elif cleanup:
               notes.append("No mergeable open PRs or forks; the old beta release was removed.")
+          elif not included:
+              notes.append("_No contribution could be verified and merged right now; the existing beta release was kept._")
           else:
               notes.append("_Content is unchanged since the previous beta build; the existing beta release was kept._")
 
@@ -615,12 +640,12 @@ jobs:
             exit 0
           fi
 
-          delete_old_betas
-
           if [ "$BUILD_RESULT" != "success" ]; then
-            echo "Beta build failed; no new beta release was published."
+            echo "Beta build failed; keeping the previous beta release."
             exit 0
           fi
+
+          delete_old_betas
 
           TAG="beta-${GITHUB_RUN_NUMBER}"
           cp SwissKnife.ipa SwissKnife-beta.ipa
