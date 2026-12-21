@@ -83,10 +83,51 @@ jobs:
 
           repo = os.environ["GH_REPO"]
 
-          # Forks/PRs that must not be merged into the beta automatically.
-          EXCLUDED = {
-              "kas4del": "Hammer Tools not needed",
+          # Hammer Tools design/theme commits are skipped: new features from a
+          # contribution are welcome, but its visual redesign is not merged.
+          HAMMER_DESIGN_MARKERS = {
+              "HAMMER_DESIGN.md",
+              "Swiss Knife/Core/Design/HammerDesign.swift",
+              "Swiss Knife/Resources/Assets.xcassets/AppIcon.appiconset/hammer-icon.png",
           }
+          HAMMER_DESIGN_FILES = HAMMER_DESIGN_MARKERS | {
+              "Swiss Knife.xcodeproj/project.pbxproj",
+              "Swiss Knife/App/About/AuthorBannerView.swift",
+              "Swiss Knife/App/Main/ContentView.swift",
+              "Swiss Knife/Core/Design/CatalogDesign.swift",
+              "Swiss Knife/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json",
+          }
+
+          def is_design_commit(files):
+              files = [f for f in files if not f.startswith(".github/")]
+              if not files:
+                  return False
+              if not any(f in HAMMER_DESIGN_MARKERS for f in files):
+                  return False
+              return all(f in HAMMER_DESIGN_FILES for f in files)
+
+          def functional_changes(ref):
+              r = run(["git", "log", "--no-merges", "--pretty=format:@@%s", "--name-only",
+                       f"origin/main..{ref}"], check=False)
+              commits = []
+              cur = None
+              for line in r.stdout.splitlines():
+                  if line.startswith("@@"):
+                      cur = {"subject": line[2:], "files": []}
+                      commits.append(cur)
+                  elif line.strip() and cur is not None:
+                      cur["files"].append(line.strip())
+              out = []
+              for c in commits:
+                  files = c["files"]
+                  if not files:
+                      continue
+                  if all(f.startswith(".github/") for f in files):
+                      continue
+                  if is_design_commit(files):
+                      continue
+                  out.append(c["subject"])
+              return out
 
           def run(cmd, check=True):
               return subprocess.run(cmd, check=check, text=True, capture_output=True)
@@ -128,10 +169,6 @@ jobs:
               title = " ".join((pr.get("title") or "").split())
               author = ((pr.get("author") or {}).get("login")) or "unknown"
               label = f"#{num} — {title} (@{author})"
-              if owner.lower() in EXCLUDED:
-                  conflicts.append({"label": label, "kind": "pr",
-                                    "reason": f"excluded by maintainer ({EXCLUDED[owner.lower()]})"})
-                  continue
               ref = f"pr-{num}"
               if run(["git", "fetch", "origin", f"pull/{num}/head:{ref}"], check=False).returncode != 0:
                   conflicts.append({"label": label, "kind": "pr", "reason": "could not fetch PR"})
@@ -140,9 +177,11 @@ jobs:
               if run(["git", "merge-tree", "--write-tree", "origin/main", ref], check=False).returncode != 0:
                   conflicts.append({"label": label, "kind": "pr", "reason": "merge conflict with main"})
                   continue
-              changes = run(["git", "log", "--no-merges", "--pretty=format:%s",
-                             f"origin/main..{ref}", "--", ".", ":(exclude).github"],
-                            check=False).stdout.strip().splitlines()
+              changes = functional_changes(ref)
+              if not changes:
+                  conflicts.append({"label": label, "kind": "pr",
+                                    "reason": "only design/theme or workflow changes (not merged)"})
+                  continue
               candidates.append({
                   "key": f"pr-{num}", "kind": "pr", "number": str(num), "repo": "",
                   "branch": headref, "label": label, "sha": sha, "commits": None,
@@ -159,10 +198,6 @@ jobs:
               branch = fork.get("default_branch") or "main"
               if not full or not owner or f"{owner}/{branch}" in pr_keys:
                   continue
-              if owner.lower() in EXCLUDED:
-                  conflicts.append({"label": f"@{owner} — {full}", "kind": "fork",
-                                    "reason": f"excluded by maintainer ({EXCLUDED[owner.lower()]})"})
-                  continue
               ref = f"refs/remotes/forks/{owner}"
               if run(["git", "fetch", "--no-tags", f"https://github.com/{full}.git",
                       f"{branch}:{ref}"], check=False).returncode != 0:
@@ -177,9 +212,11 @@ jobs:
                   conflicts.append({"label": f"{label} ({branch}, {ahead} commit(s))", "kind": "fork",
                                     "reason": "merge conflict with main"})
                   continue
-              changes = run(["git", "log", "--no-merges", "--pretty=format:%s",
-                             f"origin/main..{ref}", "--", ".", ":(exclude).github"],
-                            check=False).stdout.strip().splitlines()
+              changes = functional_changes(ref)
+              if not changes:
+                  conflicts.append({"label": f"{label} ({branch}, {ahead} commit(s))", "kind": "fork",
+                                    "reason": "only design/theme or workflow changes (not merged)"})
+                  continue
               candidates.append({
                   "key": f"fork-{owner}", "kind": "fork", "number": "", "repo": full,
                   "branch": branch, "label": label, "sha": sha, "commits": ahead,
