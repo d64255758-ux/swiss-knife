@@ -132,7 +132,8 @@ jobs:
                   conflicts.append({"label": label, "kind": "pr", "reason": "merge conflict with main"})
                   continue
               changes = run(["git", "log", "--no-merges", "--pretty=format:%s",
-                             f"origin/main..{ref}"], check=False).stdout.strip().splitlines()
+                             f"origin/main..{ref}", "--", ".", ":(exclude).github"],
+                            check=False).stdout.strip().splitlines()
               candidates.append({
                   "key": f"pr-{num}", "kind": "pr", "number": str(num), "repo": "",
                   "branch": headref, "label": label, "sha": sha, "commits": None,
@@ -164,7 +165,8 @@ jobs:
                                     "reason": "merge conflict with main"})
                   continue
               changes = run(["git", "log", "--no-merges", "--pretty=format:%s",
-                             f"origin/main..{ref}"], check=False).stdout.strip().splitlines()
+                             f"origin/main..{ref}", "--", ".", ":(exclude).github"],
+                            check=False).stdout.strip().splitlines()
               candidates.append({
                   "key": f"fork-{owner}", "kind": "fork", "number": "", "repo": full,
                   "branch": branch, "label": label, "sha": sha, "commits": ahead,
