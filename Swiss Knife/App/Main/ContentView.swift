@@ -23,6 +23,7 @@ nonisolated enum ExploitFeature: CaseIterable {
     case wallpapers
     case fonts
     case lockscreenFootnote
+    case mobileGestalt
 }
 
 extension ExploitEngine {
@@ -31,10 +32,13 @@ extension ExploitEngine {
     nonisolated func supports(_ feature: ExploitFeature, sandboxReady: Bool = true) -> Bool {
         // Screen resolution settings are wired to the hotd0g engine only.
         if feature == .resolution { return self == .hotd0g || self == .jailbreak }
+        if feature == .mobileGestalt { return self == .hotd0g || self == .jailbreak }
         if self == .jailbreak { return true }
         if self == .bookRestore { return feature == .passcode }
-
+        
         switch feature {
+            case .mobileGestalt:
+    return self == .hotd0g || self == .jailbreak
         case .resolution:
             return self == .hotd0g
         case .passcode:
