@@ -193,19 +193,13 @@ jobs:
           retention-days: 7
 
   verify:
-    name: Verify ${{ matrix.label }}
+    name: Verify contributions
     needs: prepare
     if: needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' && needs.prepare.outputs.verify_count != '0'
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      # Run macOS verifications one at a time: parallel macOS jobs can sit in
-      # the runner queue and get cancelled before they even start.
-      max-parallel: 1
-      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v7
@@ -214,84 +208,103 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Fetch and merge candidate
-        id: candidate
-        continue-on-error: true
-        env:
-          KIND: ${{ matrix.kind }}
-          NUMBER: ${{ matrix.number }}
-          REPO_FULL: ${{ matrix.repo }}
-          BRANCH: ${{ matrix.branch }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ "$KIND" = "pr" ]; then
-            git fetch origin "pull/${NUMBER}/head:verify-head"
-          else
-            git fetch --no-tags "https://github.com/${REPO_FULL}.git" "${BRANCH}:verify-head"
-          fi
-          git merge --no-edit verify-head
+      - name: Download beta plan
+        uses: actions/download-artifact@v8
+        with:
+          name: beta-plan
 
-      - name: Build candidate
-        id: build
-        if: steps.candidate.outcome == 'success'
-        continue-on-error: true
-        run: |
-          chmod +x build_swissknife_ipa.sh
-          ./build_swissknife_ipa.sh > /tmp/verify_build.log 2>&1
-
-      - name: Write verification result
-        if: always()
+      - name: Build each contribution
         env:
-          KEY: ${{ matrix.key }}
-          SHA: ${{ matrix.sha }}
-          BASE: ${{ needs.prepare.outputs.base }}
-          CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
-          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           python3 - <<'PY'
-          import json, os
+          import json, os, shutil, subprocess
 
-          status = "pass" if (
-              os.environ.get("CANDIDATE_OUTCOME") == "success"
-              and os.environ.get("BUILD_OUTCOME") == "success"
-          ) else "fail"
+          plan = json.load(open("plan.json", encoding="utf-8"))
+          base = plan.get("base", "")
+          candidates = plan.get("candidates", [])
+          outdir = "/tmp/verify-results"
+          shutil.rmtree(outdir, ignore_errors=True)
+          os.makedirs(outdir)
 
-          errors = []
-          try:
-              with open("/tmp/verify_build.log", encoding="utf-8", errors="replace") as f:
-                  for line in f:
-                      if "error:" in line or "ARCHIVE FAILED" in line or "BUILD FAILED" in line:
-                          s = line.strip()
-                          if len(s) > 260:
-                              s = s[:257] + "..."
-                          errors.append(s)
-                      if len(errors) >= 3:
-                          break
-          except FileNotFoundError:
-              pass
-          if status == "fail" and not errors:
-              errors = ["merge or build failed (see Actions log)"]
+          subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+          subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
 
-          with open("result.json", "w", encoding="utf-8") as f:
-              json.dump({
-                  "key": os.environ["KEY"],
-                  "sha": os.environ["SHA"],
-                  "base": os.environ["BASE"],
-                  "status": status,
-                  "errors": errors,
-              }, f, ensure_ascii=False)
-          print(status, errors)
+          for c in candidates:
+              key = c["key"]
+              print(f"=== Verifying {c['label']} ({key}) ===", flush=True)
+              status = "fail"
+              errors = []
+
+              subprocess.run(["git", "checkout", "-f", "-B", "verify-work", "origin/main"],
+                             capture_output=True, text=True)
+              subprocess.run(["git", "branch", "-D", "verify-head"], capture_output=True, text=True)
+              subprocess.run(["git", "clean", "-fdx"], capture_output=True, text=True)
+
+              try:
+                  if c["kind"] == "pr":
+                      r = subprocess.run(["git", "fetch", "origin", f"+pull/{c['number']}/head:verify-head"],
+                                         capture_output=True, text=True)
+                  else:
+                      r = subprocess.run(["git", "fetch", "--no-tags", f"https://github.com/{c['repo']}.git",
+                                          f"+{c['branch']}:verify-head"], capture_output=True, text=True)
+                  if r.returncode != 0:
+                      errors = ["could not fetch candidate"]
+                  else:
+                      m = subprocess.run(["git", "merge", "--no-edit", "verify-head"],
+                                         capture_output=True, text=True)
+                      if m.returncode != 0:
+                          subprocess.run(["git", "merge", "--abort"], capture_output=True, text=True)
+                          errors = ["merge conflict with main"]
+                      else:
+                          log_path = f"/tmp/verify_build_{key}.log"
+                          with open(log_path, "w", encoding="utf-8", errors="replace") as lf:
+                              b = subprocess.run(["bash", "./build_swissknife_ipa.sh"], stdout=lf,
+                                                 stderr=subprocess.STDOUT, text=True)
+                          if b.returncode == 0:
+                              status = "pass"
+                          else:
+                              with open(log_path, encoding="utf-8", errors="replace") as lf:
+                                  for line in lf:
+                                      if "error:" in line or "ARCHIVE FAILED" in line or "BUILD FAILED" in line:
+                                          s = line.strip()
+                                          if len(s) > 260:
+                                              s = s[:257] + "..."
+                                          errors.append(s)
+                                      if len(errors) >= 3:
+                                          break
+                              if not errors:
+                                  errors = [f"build failed with exit code {b.returncode} (see Actions log)"]
+              except Exception as e:
+                  errors = [f"verification error: {e}"]
+
+              if status == "fail" and not errors:
+                  errors = ["merge or build failed (see Actions log)"]
+
+              with open(f"{outdir}/{key}.json", "w", encoding="utf-8") as f:
+                  json.dump({
+                      "key": key,
+                      "sha": c["sha"],
+                      "base": base,
+                      "status": status,
+                      "errors": errors,
+                  }, f, ensure_ascii=False)
+              print(f"{status} {key} {errors}", flush=True)
+
+          os.makedirs("verify-results", exist_ok=True)
+          for fn in os.listdir(outdir):
+              shutil.copy(os.path.join(outdir, fn), os.path.join("verify-results", fn))
+          print(f"Verified {len(candidates)} contribution(s)", flush=True)
           PY
 
-      - name: Upload verification result
+      - name: Upload verification results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: verify-result-${{ matrix.key }}
-          path: result.json
-          if-no-files-found: error
+          name: verify-results
+          path: verify-results
+          if-no-files-found: warn
           retention-days: 7
 
   combine:
@@ -322,9 +335,8 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
-          pattern: verify-result-*
+          name: verify-results
           path: verify-results
-          merge-multiple: true
 
       - name: Combine and prepare notes
         id: combine
