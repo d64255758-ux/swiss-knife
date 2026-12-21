@@ -131,9 +131,12 @@ jobs:
               if run(["git", "merge-tree", "--write-tree", "origin/main", ref], check=False).returncode != 0:
                   conflicts.append({"label": label, "kind": "pr", "reason": "merge conflict with main"})
                   continue
+              changes = run(["git", "log", "--no-merges", "--pretty=format:%s",
+                             f"origin/main..{ref}"], check=False).stdout.strip().splitlines()
               candidates.append({
                   "key": f"pr-{num}", "kind": "pr", "number": str(num), "repo": "",
                   "branch": headref, "label": label, "sha": sha, "commits": None,
+                  "changes": changes[:20], "changes_total": len(changes),
               })
 
           # ---- 2. Forks with new commits (no PR required) --------------------
@@ -160,9 +163,12 @@ jobs:
                   conflicts.append({"label": f"{label} ({branch}, {ahead} commit(s))", "kind": "fork",
                                     "reason": "merge conflict with main"})
                   continue
+              changes = run(["git", "log", "--no-merges", "--pretty=format:%s",
+                             f"origin/main..{ref}"], check=False).stdout.strip().splitlines()
               candidates.append({
                   "key": f"fork-{owner}", "kind": "fork", "number": "", "repo": full,
                   "branch": branch, "label": label, "sha": sha, "commits": ahead,
+                  "changes": changes[:20], "changes_total": len(changes),
               })
 
           # Verify only contributions whose commit or base branch changed.
@@ -473,6 +479,14 @@ jobs:
                   return f"{c['label']} ({c['branch']}, {c['commits']} new commit(s))"
               return c["label"]
 
+          def add_changes(c, limit=15):
+              changes = c.get("changes") or []
+              for ch in changes[:limit]:
+                  notes.append(f"  - {ch}")
+              total = c.get("changes_total") or len(changes)
+              if total > limit:
+                  notes.append(f"  - …and {total - limit} more change(s)")
+
           notes = []
           notes.append("## 🧪 Community Beta Build")
           notes.append("")
@@ -508,6 +522,7 @@ jobs:
           if included:
               for c in included:
                   notes.append(f"- {label_with_meta(c)}")
+                  add_changes(c, 15)
           else:
               notes.append("_No mergeable contributions._")
           notes.append("")
@@ -517,6 +532,7 @@ jobs:
           if failed:
               for c in failed:
                   notes.append(f"- {label_with_meta(c)}")
+                  add_changes(c, 5)
                   for e in c.get("errors", [])[:2]:
                       notes.append(f"  - `{e}`")
           else:
