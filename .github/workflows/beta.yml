@@ -83,6 +83,11 @@ jobs:
 
           repo = os.environ["GH_REPO"]
 
+          # Forks/PRs that must not be merged into the beta automatically.
+          EXCLUDED = {
+              "kas4del": "Hammer Tools not needed",
+          }
+
           def run(cmd, check=True):
               return subprocess.run(cmd, check=check, text=True, capture_output=True)
 
@@ -123,6 +128,10 @@ jobs:
               title = " ".join((pr.get("title") or "").split())
               author = ((pr.get("author") or {}).get("login")) or "unknown"
               label = f"#{num} — {title} (@{author})"
+              if owner.lower() in EXCLUDED:
+                  conflicts.append({"label": label, "kind": "pr",
+                                    "reason": f"excluded by maintainer ({EXCLUDED[owner.lower()]})"})
+                  continue
               ref = f"pr-{num}"
               if run(["git", "fetch", "origin", f"pull/{num}/head:{ref}"], check=False).returncode != 0:
                   conflicts.append({"label": label, "kind": "pr", "reason": "could not fetch PR"})
@@ -149,6 +158,10 @@ jobs:
               owner = ((fork.get("owner") or {}).get("login")) or ""
               branch = fork.get("default_branch") or "main"
               if not full or not owner or f"{owner}/{branch}" in pr_keys:
+                  continue
+              if owner.lower() in EXCLUDED:
+                  conflicts.append({"label": f"@{owner} — {full}", "kind": "fork",
+                                    "reason": f"excluded by maintainer ({EXCLUDED[owner.lower()]})"})
                   continue
               ref = f"refs/remotes/forks/{owner}"
               if run(["git", "fetch", "--no-tags", f"https://github.com/{full}.git",
