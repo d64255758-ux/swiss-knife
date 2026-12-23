@@ -1,0 +1,18 @@
+
+workflows:
+  swiss-knife-build:
+    name: Swiss Knife IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: latest
+
+    scripts:
+      - name: Build IPA
+        script: |
+          chmod +x build_swissknife_ipa.sh
+          ./build_swissknife_ipa.sh
+
+    artifacts:
+      - SwissKnife.ipa
