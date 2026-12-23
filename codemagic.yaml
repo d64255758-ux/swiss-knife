@@ -7,6 +7,8 @@ workflows:
 
     environment:
       xcode: latest
+      groups:
+        - github
 
     scripts:
       - name: Build IPA
@@ -14,5 +16,45 @@ workflows:
           chmod +x build_swissknife_ipa.sh
           ./build_swissknife_ipa.sh
 
+      - name: Publish IPA to GitHub Releases
+        script: |
+          set -e
+
+          IPA_PATH=$(find . -type f -name "*.ipa" -not -path "./.git/*" -print -quit)
+
+          if [ -z "$IPA_PATH" ]; then
+            echo "ERROR: IPA file not found"
+            exit 1
+          fi
+
+          echo "Found IPA: $IPA_PATH"
+
+          if [ -z "$GITHUB_TOKEN" ]; then
+            echo "ERROR: GITHUB_TOKEN is missing"
+            exit 1
+          fi
+
+          TAG="codemagic-${CM_BUILD_ID}"
+
+          RELEASE=$(curl --fail-with-body -sS \
+            -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/d64255758-ux/swiss-knife/releases \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"Swiss Knife $TAG\",\"prerelease\":true}")
+
+          UPLOAD_URL=$(echo "$RELEASE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["upload_url"].split("{")[0])')
+
+          curl --fail-with-body -sS \
+            -X POST \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @"$IPA_PATH" \
+            "$UPLOAD_URL?name=SwissKnife.ipa"
+
+          echo "IPA successfully uploaded to GitHub Releases!"
+
     artifacts:
-      - SwissKnife.ipa
+      - "**/*.ipa"
